@@ -36,6 +36,20 @@ const tree = (folder: string, prefix = ""): string[] =>
       return entry.isDirectory() ? tree(folder, path) : [path];
     })
     .sort();
+/** What the flavor should put in a site, read from the registry and from `flavor.json`, which the code under test does not read. */
+const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, "registry.json"), "utf8")) as {
+  components: Record<string, { flavors?: { vue?: { files: string[] } } }>;
+};
+const listed = Object.values(registry.components)
+  .flatMap((entry) => entry.flavors?.vue?.files ?? [])
+  .sort();
+const flavorPackages = Object.keys(
+  (
+    JSON.parse(readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", "flavor.json"), "utf8")) as {
+      dependencies: Record<string, string>;
+    }
+  ).dependencies,
+);
 const manifest = () =>
   JSON.parse(readFileSync(join(site, "package.json"), "utf8")) as {
     dependencies: Record<string, string>;
@@ -96,15 +110,10 @@ describe("applyFlavor", () => {
   it("copies the files of the flavor over the site, and not flavor.json", () => {
     const before = tree(site);
     const { written } = apply();
-    expect(written).toEqual([
-      "astro.config.ts",
-      "src/presentation/components/site/tone-badge.ts",
-      "src/presentation/components/site/tone-badge.vue",
-    ]);
-    expect(tree(site).filter((path) => !before.includes(path))).toEqual([
-      "src/presentation/components/site/tone-badge.ts",
-      "src/presentation/components/site/tone-badge.vue",
-    ]);
+    // The config replaces the site's own, and every file that the registry lists for the flavor is new in the site.
+    expect([...written].sort()).toEqual(["astro.config.ts", ...listed].sort());
+    expect(listed).toContain("src/presentation/components/site/tone-badge.vue");
+    expect(tree(site).filter((path) => !before.includes(path))).toEqual(listed);
     for (const path of written) {
       expect(readFileSync(join(site, path), "utf8")).toBe(
         readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", path), "utf8"),
@@ -113,15 +122,16 @@ describe("applyFlavor", () => {
     expect(existsSync(join(site, "flavor.json"))).toBe(false);
   });
 
-  it("adds the two packages of the flavor to the dependencies, in order, and keeps every other one", () => {
+  it("adds the packages of the flavor to the dependencies, in order, and keeps every other one", () => {
     const before = manifest().dependencies;
-    expect(apply().dependencies).toEqual(["vue", "@astrojs/vue"]);
+    expect(apply().dependencies).toEqual(flavorPackages);
+    expect(flavorPackages).toEqual(expect.arrayContaining(["vue", "@astrojs/vue", "@lucide/vue"]));
     const after = manifest().dependencies;
     expect(Object.keys(after)).toEqual(Object.keys(after).sort());
     expect(after["vue"]).toMatch(/^\^3\./);
     expect(after["@astrojs/vue"]).toMatch(/^\^7\./);
     for (const [name, range] of Object.entries(before)) expect(after[name]).toBe(range);
-    expect(Object.keys(after).length).toBe(Object.keys(before).length + 2);
+    expect(Object.keys(after).length).toBe(Object.keys(before).length + flavorPackages.length);
   });
 
   it("leaves the lockfile alone, and the React files and packages where they are", () => {

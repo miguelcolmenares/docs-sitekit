@@ -94,7 +94,16 @@
       "description": "A copyable shell command.",
       "files": ["src/presentation/components/site/command-box.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/command-box"
+      "example": "src/examples/command-box",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/command-box.vue",
+            "src/presentation/components/site/command-box.ts",
+            "src/presentation/command-box/copy.ts"
+          ]
+        }
+      }
     },
     "item-card": {
       "description": "ItemCard and CardGrid for catalogs.",
@@ -133,7 +142,16 @@
         "src/presentation/components/site/source-to-html-tabs.tsx"
       ],
       "requires": ["cn"],
-      "example": "src/examples/source-to-html"
+      "example": "src/examples/source-to-html",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/source-to-html-tabs.vue",
+            "src/presentation/components/site/source-to-html-tabs.ts",
+            "src/presentation/source-to-html/tabs.ts"
+          ]
+        }
+      }
     },
     "page-info": {
       "description": "The line at the foot of a page: an edit link and the date of the last change.",
