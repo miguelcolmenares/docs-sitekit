@@ -17,11 +17,27 @@ function files(dir: string, extensions: RegExp): string[] {
 const read = (file: string) => readFileSync(file, "utf8");
 const name = (file: string) => relative(SRC, file);
 
+// A flavor (`template/flavors/<name>/`) writes the components of the site in another framework. Its files are held to
+// the same rules as the React ones, so each rule below reads both.
+const FLAVORS = join(SRC, "..", "flavors");
+const flavorNames = readdirSync(FLAVORS, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+const flavorSite = (flavor: string) =>
+  join(FLAVORS, flavor, "src", "presentation", "components", "site");
+
 const siteFiles = [
   ...files(join(SRC, "presentation", "components", "site"), /\.(tsx|astro)$/),
+  ...flavorNames.flatMap((flavor) => files(flavorSite(flavor), /\.(vue|astro)$/)),
   ...files(join(SRC, "presentation", "layouts"), /\.astro$/),
   ...files(join(SRC, "pages"), /\.astro$/),
   ...files(join(SRC, "examples"), /\.astro$/),
+];
+
+/** Every source file of the site and of its flavors that can hold markup, a class or a style. */
+const allSources = [
+  ...files(SRC, /\.(tsx|astro|vue|css)$/),
+  ...files(FLAVORS, /\.(tsx|astro|vue|css)$/),
 ];
 
 describe("design rules, enforced", () => {
@@ -31,23 +47,19 @@ describe("design rules, enforced", () => {
   });
 
   it("no text uses the decorative fg-faint token", () => {
-    const offenders = files(SRC, /\.(tsx|astro|css)$/).filter((file) =>
-      /text-fg-faint/.test(read(file)),
-    );
+    const offenders = allSources.filter((file) => /text-fg-faint/.test(read(file)));
     expect(offenders.map(name)).toEqual([]);
   });
 
   it("accent-strong is never a text color: it fills, rings and borders only (4.41:1 on the page)", () => {
     const strongAsText =
       /\btext-(brand-strong|ring)\b|\btext-\(--sk-accent-strong\)|\btext-\[var\(--sk-accent-strong\)\]|\bcolor\s*:\s*var\(--sk-accent-strong\)/;
-    const offenders = files(SRC, /\.(tsx|astro|css)$/).filter((file) =>
-      strongAsText.test(read(file)),
-    );
+    const offenders = allSources.filter((file) => strongAsText.test(read(file)));
     expect(offenders.map(name)).toEqual([]);
   });
 
   it("status colors are chosen only in ToneBadge and Callout", () => {
-    const allowed = new Set(["tone-badge.tsx", "callout.tsx"]);
+    const allowed = new Set(["tone-badge.tsx", "callout.tsx", "tone-badge.vue", "callout.vue"]);
     const offenders = siteFiles.filter(
       (file) =>
         !allowed.has(file.split("/").pop()!) &&
@@ -79,7 +91,7 @@ describe("design rules, enforced", () => {
 
   it("interactive controls are sized for touch: no h-6 or smaller buttons in site components", () => {
     const offenders = siteFiles.filter((file) =>
-      /<button[^>]*className="[^"]*\b(size|h)-(4|5|6)\b/.test(read(file)),
+      /<button[^>]*(className|class)="[^"]*\b(size|h)-(4|5|6)\b/.test(read(file)),
     );
     expect(offenders.map(name)).toEqual([]);
   });
@@ -154,9 +166,10 @@ describe("design rules, enforced", () => {
   it("brand logos come from the module in the repository: no package, no CDN and no host in any source", () => {
     const manifest = read(join(SRC, "..", "package.json"));
     expect(manifest).not.toMatch(/simple-icons|simpleicons|iconify|devicon|svgl/i);
-    const sources = files(SRC, /\.(tsx?|astro|css)$/).filter(
-      (file) => !file.endsWith("brand-data.ts"),
-    );
+    const sources = [
+      ...files(SRC, /\.(tsx?|astro|vue|css)$/),
+      ...files(FLAVORS, /\.(tsx?|astro|vue|css)$/),
+    ].filter((file) => !file.endsWith("brand-data.ts"));
     const offenders = sources.filter((file) =>
       /from\s+["']simple-icons|cdn\.simpleicons|simpleicons\.org\/icons|cdn\.jsdelivr|unpkg\.com|cdnjs|api\.iconify|raw\.githubusercontent/i.test(
         read(file),

@@ -61,7 +61,15 @@
       "description": "The only way to show a status color.",
       "files": ["src/presentation/components/site/tone-badge.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/tone-badge"
+      "example": "src/examples/tone-badge",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/tone-badge.vue",
+            "src/presentation/components/site/tone-badge.ts"
+          ]
+        }
+      }
     },
     "icon": {
       "description": "A lucide icon by its kebab-case name, or a brand logo as brand:<slug>.",

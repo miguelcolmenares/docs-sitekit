@@ -32,9 +32,15 @@ export interface PageSpec {
   title: string;
   variants: readonly VariantSpec[];
   tables: readonly TableSpec[];
+  /**
+   * The tables of the same component written in Vue, read from its `.vue` file in `template/flavors/vue/`. Only a
+   * component that has a Vue version lists them. They are built into `props.vue.json`, next to `props.json`.
+   */
+  vue?: readonly TableSpec[];
 }
 
 const SITE = "src/presentation/components/site";
+const VUE_SITE = "flavors/vue/src/presentation/components/site";
 const props = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "props" });
 const fields = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "fields" });
 
@@ -74,6 +80,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "tone-badge",
     title: "ToneBadge",
     tables: [props(`${SITE}/tone-badge.tsx`, "ToneBadge")],
+    vue: [props(`${VUE_SITE}/tone-badge.vue`, "Props")],
     variants: [
       {
         id: "tones",

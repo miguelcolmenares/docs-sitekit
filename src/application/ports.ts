@@ -68,6 +68,13 @@ export interface ComponentEntry {
    * component. Only the documentation of the kit reads it: `add` ignores it, and the folder is not in the package.
    */
   example?: string;
+  /**
+   * The same component written for another framework, by flavor name. A site that has a flavor takes the `files` of
+   * its flavor and none of the entry's own, from `template/flavors/<name>/`, and the paths are the ones in the site.
+   * `requires` is the same for every flavor. An entry with a `.tsx` file and no entry for a flavor is React only.
+   * Nothing reads this key yet: `add`, `list` and `upgrade` use `files`, so a site made so far means React.
+   */
+  flavors?: Record<string, { files: string[] }>;
 }
 
 /** Every component the template offers, by name. */

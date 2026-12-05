@@ -10,6 +10,9 @@ jest.setTimeout(60_000);
 const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE = join(ROOT, "template");
 const specs = Object.fromEntries(PAGES.map((page) => [page.name, page.tables]));
+const vueSpecs = Object.fromEntries(
+  PAGES.filter((page) => page.vue).map((page) => [page.name, page.vue!]),
+);
 
 describe("the generated tables of props", () => {
   it("are the file on disk: a prop added or changed cannot ship without `npm run build:docs`", () => {
@@ -23,8 +26,26 @@ describe("the generated tables of props", () => {
     ).toBe("same");
   });
 
-  it("describe every prop of every component of a page", () => {
+  it("of the Vue components are the file on disk too, props.vue.json", () => {
+    const fresh = buildComponentProps(TEMPLATE, vueSpecs);
+    const onDisk = readFileSync(join(TEMPLATE, "src", "examples", "props.vue.json"), "utf8");
+    expect(fresh === onDisk ? "same" : "props.vue.json is out of date").toBe("same");
+  });
+
+  it("describe every prop of every component of a page, and every slot of a Vue one", () => {
     expect(readProps(TEMPLATE, specs).missing).toEqual([]);
+    expect(readProps(TEMPLATE, vueSpecs).missing).toEqual([]);
+  });
+
+  it("have, for a Vue component, the same props as the React one, and its slot where React has `children`", () => {
+    const react = readProps(TEMPLATE, specs).pages["tone-badge"]![0]!.rows;
+    const vue = readProps(TEMPLATE, vueSpecs).pages["tone-badge"]![0]!.rows;
+    const slot = vue.find((row) => row.type === "slot")!;
+    const children = react.find((row) => row.name === "children")!;
+    expect({ ...slot, name: "children", type: children.type }).toEqual(children);
+    expect(vue.filter((row) => row.type !== "slot")).toEqual(
+      react.filter((row) => row.name !== "children"),
+    );
   });
 
   it("have a table for every table the catalog asks for, and at least one prop in each", () => {
@@ -52,6 +73,23 @@ describe("the generated tables of props", () => {
             prop: row.name,
             agrees: true,
           });
+        }
+      });
+    }
+  });
+
+  it("read a default of a Vue component only where its destructuring of the props says it", () => {
+    const { pages } = readProps(TEMPLATE, vueSpecs);
+    for (const page of PAGES.filter((candidate) => candidate.vue)) {
+      page.vue!.forEach((spec, at) => {
+        const source = readFileSync(join(TEMPLATE, spec.file), "utf8");
+        for (const row of pages[page.name]![at]!.rows) {
+          if (!row.default || row.default === "required") continue;
+          const escaped = row.default.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          expect({
+            prop: row.name,
+            agrees: new RegExp(`\\b${row.name}\\s*=\\s*${escaped}`).test(source),
+          }).toEqual({ prop: row.name, agrees: true });
         }
       });
     }
@@ -170,6 +208,64 @@ describe("readProps on a small project", () => {
       label: "Props of Card",
       rows: [{ name: "title", type: "string", text: "The title.", default: "required" }],
     });
+  });
+
+  it("reads the Props and the Slots of a .vue file from its script, and says a slot has no text", () => {
+    writeFileSync(
+      join(dir, "src", "tone-pill.vue"),
+      [
+        '<script setup lang="ts">',
+        "interface Props {",
+        '  /** The size. @defaultValue "m" */',
+        '  size?: "s" | "m";',
+        "}",
+        "interface Slots {",
+        "  /** The text. */",
+        "  default(): unknown;",
+        "  badge?(): unknown;",
+        "}",
+        'const { size = "m" } = defineProps<Props>();',
+        "defineSlots<Slots>();",
+        "</script>",
+        "",
+        '<template><span :class="size"><slot /><slot name="badge" /></span></template>',
+      ].join("\n"),
+    );
+    const read = readProps(dir, spec("tone-pill.vue", "Props"), options);
+    expect(read.pages["page"]![0]).toEqual({
+      label: "Props of TonePill",
+      rows: [
+        { name: "size", type: "string", text: "The size.", allowed: '"m", "s"', default: '"m"' },
+        { name: "default", type: "slot", text: "The text.", default: "required" },
+        { name: "badge", type: "slot", text: "" },
+      ],
+    });
+    expect(read.missing).toEqual(["src/tone-pill.vue: Slots.badge"]);
+  });
+
+  it("fails on a .vue file whose Props have a prop with no comment, as it does for a React component", () => {
+    writeFileSync(
+      join(dir, "src", "bare.vue"),
+      [
+        '<script setup lang="ts">',
+        "interface Props {",
+        "  a: string;",
+        "}",
+        "defineProps<Props>();",
+        "</script>",
+        "<template><i /></template>",
+      ].join("\n"),
+    );
+    expect(() => buildComponentProps(dir, spec("bare.vue", "Props"), options)).toThrow(
+      /no description:\n {2}- src\/bare\.vue: Props\.a\nAdd a TSDoc comment/,
+    );
+  });
+
+  it("says what is wrong when a .vue file has no Props", () => {
+    writeFileSync(join(dir, "src", "none.vue"), "<template><i /></template>\n");
+    expect(() => readProps(dir, spec("none.vue", "Props"), options)).toThrow(
+      /has no `Props` in its script/,
+    );
   });
 
   it("reads the fields of an exported interface as a table of fields", () => {

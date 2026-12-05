@@ -1,0 +1,8 @@
+{
+  "name": "vue",
+  "description": "The components of the site written in Vue 3, rendered on the server by Astro.",
+  "dependencies": {
+    "vue": "^3.5.47",
+    "@astrojs/vue": "^7.1.6"
+  }
+}

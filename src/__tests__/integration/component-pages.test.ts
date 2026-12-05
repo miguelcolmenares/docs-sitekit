@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addComponent } from "../../application";
@@ -40,6 +40,29 @@ describe("the template that `init` copies", () => {
     expect(
       paths.filter((path) => path.includes("preview-theme") || path.endsWith("props.json")),
     ).toEqual([]);
+  });
+
+  it("carries no flavor: `flavors/` is in the package for a site that asks for one, and in no other site", () => {
+    expect(paths.filter((path) => path.split("/")[0] === "flavors")).toEqual([]);
+    expect(existsSync(join(TEMPLATE, "flavors", "vue", "flavor.json"))).toBe(true);
+    const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
+      files: string[];
+    };
+    expect(manifest.files).toContain("template");
+    expect(manifest.files.filter((entry) => entry.includes("flavors"))).toEqual([]);
+  });
+
+  it("restores only the React file of an entry that has a Vue version, as before there was one", () => {
+    const entry = packagedTemplate(TEMPLATE).registry().components["tone-badge"]!;
+    expect(entry.flavors?.vue?.files).toContain("src/presentation/components/site/tone-badge.vue");
+    const result = addComponent(
+      { fs: nodeFileSystem, template: packagedTemplate(TEMPLATE), hash: sha256 },
+      { siteAbs: dir, name: "tone-badge" },
+    );
+    expect(result.written).toEqual([
+      "src/infrastructure/cn.ts",
+      "src/presentation/components/site/tone-badge.tsx",
+    ]);
   });
 
   it("still carries the layout every site uses, and the route that looks for a layout of a collection", () => {

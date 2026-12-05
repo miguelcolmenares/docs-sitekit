@@ -1,0 +1,34 @@
+{
+  "tone-badge": [
+    {
+      "label": "Props of ToneBadge",
+      "rows": [
+        {
+          "name": "tone",
+          "type": "Tone",
+          "text": "The color of the badge.",
+          "allowed": "\"neutral\", \"brand\", \"success\", \"warn\"",
+          "default": "\"neutral\""
+        },
+        {
+          "name": "dot",
+          "type": "boolean",
+          "text": "Show a dot before the text. The dot is hidden from assistive technology.",
+          "allowed": "true, false",
+          "default": "false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the badge."
+        },
+        {
+          "name": "default",
+          "type": "slot",
+          "text": "The text of the badge. It always says the status in words, so the color is not the only cue.",
+          "default": "required"
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ComponentRegistry, TemplateFile, TemplateSource } from "../application";
 
-/** Folders and files of the template that are never copied into a site. */
+/**
+ * Folders and files of the template that are never copied into a site. `flavors` holds the files that a flavor adds
+ * to a site or replaces in it (`flavors/vue/`): it is in the package, but a site that has no flavor gets none of it.
+ */
 const NEVER_COPIED = new Set([
   "node_modules",
   "dist",
@@ -12,6 +15,7 @@ const NEVER_COPIED = new Set([
   "sitekit.config.json",
   ".sitekit.json",
   "registry.json",
+  "flavors",
 ]);
 
 /**
