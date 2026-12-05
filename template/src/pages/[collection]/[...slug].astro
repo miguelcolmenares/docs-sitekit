@@ -28,7 +28,7 @@ export async function getStaticPaths() {
 }
 
 const { collection, documents, doc, html, headings } = Astro.props as {
-  collection: { id: string; label: string; lede?: string; menu: "shown" | "hidden" };
+  collection: { id: string; label: string; lede?: string; menu?: "shown" | "hidden" };
   documents: Document[];
   doc?: Document;
   html?: string;

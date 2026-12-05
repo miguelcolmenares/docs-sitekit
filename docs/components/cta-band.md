@@ -11,7 +11,7 @@ The band at the end of a page: a headline, an optional sentence and command, and
 
 ## Anatomy
 
-```text {1,6}
+```text {1,7}
 <CtaBand>
   <h2 />                the title
   <p />                 optional, drawn by text

@@ -140,6 +140,9 @@ const collection = z.strictObject({
   menu: z
     .enum(["shown", "hidden"])
     .optional()
+    // Documentation only: the layout reads a missing key as "shown", so the schema adds no value to the parsed
+    // config, and the reference shows the behaviour default in its Default column.
+    .meta({ default: "shown" })
     .describe(
       "Whether the docs menu on the left of a page of this collection is `shown` (when the key is missing) or `hidden` for a visitor who has not chosen yet. A choice the visitor made with the button wins, on every page of the site. Without JavaScript the menu is always shown.",
     ),
