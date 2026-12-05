@@ -1720,6 +1720,7 @@ const flavorApplied = applyFlavor(
 );
 applyRecipe("vue-tone-badge", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
 applyRecipe("vue-islands", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("vue-batch-a", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: FLAVOR_SITE });
 check(
   "flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
@@ -1777,6 +1778,23 @@ check("flavor: the site builds, passes check --dist, and has a page of each fixt
       /data-flavor-list="react-box"/.test(islandsHtml),
     "boxes",
   );
+  const batch = join(FLAVOR_SITE, "dist", "flavor-batch-a", "index.html");
+  assert(existsSync(batch), "no page for the fixture of batch A");
+  const batchHtml = readFileSync(batch, "utf8");
+  for (const name of [
+    "icon",
+    "section-header",
+    "stat-row",
+    "page-info",
+    "flow-diagram",
+    "command-table",
+    "reference-table",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchHtml),
+      `batch A has no section for ${name}`,
+    );
+  }
   assert(
     /Safe to publish/.test(flavorKit(["check", "--dist", "site/dist"])),
     "check --dist failed",
@@ -1808,18 +1826,30 @@ const flavorLoadedBy = (page) => {
   ].map((match) => match[1]);
   return { html, scripts: flavorScriptsFrom(addresses) };
 };
-check("flavor: the badge is HTML from the server, and a page with no island loads no Vue", () => {
-  for (const page of ["flavor-tone-badge/index.html", "docs/getting-started/index.html"]) {
-    const { html, scripts } = flavorLoadedBy(page);
-    assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
-    assert(
-      !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
-      "the badge is an island",
-    );
-    const withVue = scripts.filter(flavorHasVue);
-    assert(withVue.length === 0, `${page} loads Vue: ${withVue.join(", ")}`);
-  }
-});
+check(
+  "flavor: the badge is HTML from the server, a page with no island loads no Vue, and none loads an icon set",
+  () => {
+    for (const page of [
+      "flavor-tone-badge/index.html",
+      "flavor-batch-a/index.html",
+      "docs/getting-started/index.html",
+    ]) {
+      const { html, scripts } = flavorLoadedBy(page);
+      assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+      assert(
+        !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+        "the badge is an island",
+      );
+      const withVue = scripts.filter(flavorHasVue);
+      assert(withVue.length === 0, `${page} loads Vue: ${withVue.join(", ")}`);
+      // `Icon` holds the whole lucide set and runs on the server only: no script that a page loads carries an icon of it.
+      const withIcons = scripts.filter((file) =>
+        /ShieldCheck|shield-check|lucide-layers/.test(readFileSync(file, "utf8")),
+      );
+      assert(withIcons.length === 0, `${page} loads an icon set: ${withIcons.join(", ")}`);
+    }
+  },
+);
 check(
   "flavor: the islands hydrate with Vue, only on the pages that have one, and their weight is reported",
   () => {
