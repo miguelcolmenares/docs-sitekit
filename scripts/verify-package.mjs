@@ -20,7 +20,14 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import { applyRecipe } from "./recipes.mjs";
+import {
+  applyRecipe,
+  declaredPackages,
+  independenceProblems,
+  installPackages,
+  manifestVerdict,
+  recipeNames,
+} from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const WORK = join(ROOT, "e2e", ".build");
@@ -526,13 +533,19 @@ check(
     assert(!workflow.includes("configure-pages"), "it uses configure-pages");
   },
 );
+/** package.json and the lock file of a site, the two as text and as data, and whether it has an .npmrc. */
+const readManifests = (siteFolder) => {
+  const packageJson = readFileSync(join(siteFolder, "package.json"), "utf8");
+  const lock = readFileSync(join(siteFolder, "package-lock.json"), "utf8");
+  return {
+    packageJson: JSON.parse(packageJson),
+    lock: JSON.parse(lock),
+    text: { packageJson, lock, hasNpmrc: existsSync(join(siteFolder, ".npmrc")) },
+  };
+};
 check("the generated site depends on no sitekit package and on no private registry", () => {
-  const manifest =
-    readFileSync(join(SITE, "package.json"), "utf8") +
-    readFileSync(join(SITE, "package-lock.json"), "utf8");
-  assert(!manifest.includes("docs-sitekit"), "the site depends on the CLI");
-  assert(!existsSync(join(SITE, ".npmrc")), "the site has an .npmrc");
-  assert(!/npm\.pkg\.github\.com/.test(manifest), "the lockfile points at a private registry");
+  const problems = independenceProblems(readManifests(SITE).text);
+  assert(problems.length === 0, problems.join("; "));
 });
 check("init refuses a folder that already has files", () => {
   let message = "";
@@ -1465,9 +1478,7 @@ recipeKit(["init"]);
 const recipeConfig = JSON.parse(readFileSync(recipeConfigPath, "utf8"));
 recipeConfig.deploy.repositoryVisibility = "public";
 writeFileSync(recipeConfigPath, `${JSON.stringify(recipeConfig, null, 2)}\n`);
-const manifestBefore =
-  readFileSync(join(RECIPE_SITE, "package.json"), "utf8") +
-  readFileSync(join(RECIPE_SITE, "package-lock.json"), "utf8");
+const manifestBefore = readManifests(RECIPE_SITE);
 const commitRecipes = (message) => {
   gitIn(RECIPE_REPO, ["add", "-A"]);
   gitIn(RECIPE_REPO, ["commit", "-q", "-m", message], "2026-10-28T12:00:00Z");
@@ -1525,12 +1536,65 @@ for (const name of [
 ]) {
   applyRecipe(name, RECIPE_REPO);
 }
-check("recipes: they add no dependency to the site", () => {
-  const manifestAfter =
-    readFileSync(join(RECIPE_SITE, "package.json"), "utf8") +
-    readFileSync(join(RECIPE_SITE, "package-lock.json"), "utf8");
-  assert(manifestAfter === manifestBefore, "package.json or package-lock.json changed");
-});
+check(
+  "recipes: they add no package to the site, except the ones they declare from the closed list",
+  () => {
+    const declared = Object.assign({}, ...recipeNames().map((name) => declaredPackages(name)));
+    const verdict = manifestVerdict(manifestBefore, readManifests(RECIPE_SITE), declared);
+    assert(verdict.ok, verdict.problems.join("\n"));
+  },
+);
+check(
+  "recipes: the site with every recipe applied depends on no sitekit package and on no private registry",
+  () => {
+    const problems = independenceProblems(readManifests(RECIPE_SITE).text);
+    assert(problems.length === 0, problems.join("; "));
+  },
+);
+check(
+  "recipes: a recipe that declares a package of the closed list gets it from the public registry, and one outside it is refused",
+  () => {
+    // A throwaway site that has only the manifests of the one `init` made, and two recipes of its own.
+    const PACKAGES_REPO = join(WORK, "packages-recipe");
+    const TEST_RECIPES = join(PACKAGES_REPO, "recipes");
+    const TEST_SITE = join(PACKAGES_REPO, "site");
+    mkdirSync(TEST_SITE, { recursive: true });
+    for (const file of ["package.json", "package-lock.json"]) {
+      write(join(TEST_SITE, file), readFileSync(join(SITE, file), "utf8"));
+    }
+    const declare = (recipe, dependencies) =>
+      write(join(TEST_RECIPES, recipe, "packages.json"), JSON.stringify({ dependencies }));
+    declare("with-vue", { vue: "^3.5.24" });
+    declare("with-left-pad", { "left-pad": "^1.3.0" });
+    const before = readManifests(TEST_SITE);
+    // The lock file is enough here: `npm ci` installs the packages for the build of the real recipes.
+    const install = (folder, packages) => installPackages(folder, packages, { lockOnly: true });
+
+    let message = "";
+    try {
+      applyRecipe("with-left-pad", PACKAGES_REPO, { recipesDir: TEST_RECIPES, install });
+    } catch (error) {
+      message = error.message;
+    }
+    assert(/"left-pad" is not in the closed list/.test(message), `got: ${message}`);
+    assert(
+      manifestVerdict(before, readManifests(TEST_SITE)).ok,
+      "a refused recipe changed the manifests",
+    );
+
+    applyRecipe("with-vue", PACKAGES_REPO, { recipesDir: TEST_RECIPES, install });
+    const after = readManifests(TEST_SITE);
+    const verdict = manifestVerdict(before, after, declaredPackages("with-vue", TEST_RECIPES));
+    assert(verdict.ok, verdict.problems.join("\n"));
+    assert(after.packageJson.dependencies.vue, "vue is not in dependencies");
+    assert(
+      !manifestVerdict(before, after).ok,
+      "the verdict accepted a package that the recipe did not declare",
+    );
+    const problems = independenceProblems(after.text);
+    assert(problems.length === 0, problems.join("; "));
+  },
+);
 check("recipes: the merged config is the one of the site, with the keys the recipes add", () => {
   const merged = JSON.parse(readFileSync(recipeConfigPath, "utf8"));
   assert(

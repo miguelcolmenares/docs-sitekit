@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runCli } from "../../presentation";
 import { loadSiteConfig } from "../../../template/src/infrastructure";
 import { callModule } from "../support/esm";
@@ -114,7 +115,7 @@ describe("every recipe applied to a site made by init", () => {
     expect(config.stats).toHaveLength(3);
     expect(config.features.at(-1)?.icon).toBe("brand:custom/compass");
     expect(config.anonymize.denyPatterns).toEqual(["ACME-\\d{4}"]);
-    // No recipe adds a package.
+    // None of the recipes of today declares a package, so none adds one.
     expect(manifests()).toBe(before);
   });
 
@@ -139,6 +140,166 @@ describe("every recipe applied to a site made by init", () => {
     expect(() => apply("component", repo)).toThrow(
       /Recipe "component": site\/src\/presentation\/components\/site\/stat-row\.tsx\.diff does not apply/,
     );
+  });
+});
+
+describe("a recipe that declares packages", () => {
+  const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  const manifestsOf = () => ({
+    packageJson: readJson(join(site, "package.json")),
+    lock: readJson(join(site, "package-lock.json")),
+  });
+  const verdict = (before: object, after: object, declared: object) =>
+    callModule<{ ok: boolean; problems: string[] }>(
+      RECIPES,
+      "manifestVerdict",
+      before,
+      after,
+      declared,
+    );
+  let recipes: string;
+  const recipe = (name: string, files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) write(join(recipes, name, path), text);
+  };
+
+  /**
+   * Apply a recipe from the temporary folder with an installer that edits the two files as npm does and writes down how
+   * it was called, so the network is not needed. Returns what applyRecipe returned, or the message it threw.
+   */
+  const applyFrom = (name: string) => {
+    const script = [
+      `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";`,
+      `import { join } from "node:path";`,
+      `const module = await import(${JSON.stringify(pathToFileURL(RECIPES).href)});`,
+      `const [name, repository, recipesDir, log] = JSON.parse(process.argv[1]);`,
+      `const install = (folder, packages) => {`,
+      `  appendFileSync(log, JSON.stringify({ folder, packages }) + "\\n");`,
+      `  const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));`,
+      `  const lock = JSON.parse(readFileSync(join(folder, "package-lock.json"), "utf8"));`,
+      `  for (const [pkg, range] of Object.entries(packages)) {`,
+      `    const version = range.replace(/^[^0-9]*/, "");`,
+      `    manifest.dependencies[pkg] = "^" + version;`,
+      `    lock.packages["node_modules/" + pkg] = { version, resolved: "https://registry.npmjs.org/" + pkg + ".tgz" };`,
+      `  }`,
+      `  writeFileSync(join(folder, "package.json"), JSON.stringify(manifest, null, 2));`,
+      `  writeFileSync(join(folder, "package-lock.json"), JSON.stringify(lock, null, 2));`,
+      `};`,
+      `try {`,
+      `  process.stdout.write(JSON.stringify({ written: module.applyRecipe(name, repository, { recipesDir, install }) }));`,
+      `} catch (error) {`,
+      `  process.stdout.write(JSON.stringify({ error: error.message }));`,
+      `}`,
+    ].join("\n");
+    const output = execFileSync(
+      "node",
+      [
+        "--input-type=module",
+        "-e",
+        script,
+        JSON.stringify([name, repo, recipes, join(recipes, "install.log")]),
+      ],
+      { encoding: "utf8" },
+    );
+    return JSON.parse(output) as { written?: string[]; error?: string };
+  };
+  const installs = () =>
+    existsSync(join(recipes, "install.log"))
+      ? readFileSync(join(recipes, "install.log"), "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+      : [];
+
+  beforeEach(() => {
+    recipes = join(repo, "test-recipes");
+  });
+
+  it("gets its package: packages.json is not copied, the files are, and npm runs in the site for the packages", () => {
+    recipe("with-vue", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }),
+      "site/src/pages/hello.astro": "<p>Hello</p>\n",
+    });
+    const before = manifestsOf();
+    const result = applyFrom("with-vue");
+    expect(result).toEqual({ written: ["site/src/pages/hello.astro"] });
+    expect(existsSync(join(repo, "packages.json"))).toBe(false);
+    expect(existsSync(join(site, "packages.json"))).toBe(false);
+    expect(readFileSync(join(site, "src", "pages", "hello.astro"), "utf8")).toBe("<p>Hello</p>\n");
+    expect(installs()).toEqual([{ folder: site, packages: { vue: "^3.5.24" } }]);
+    expect(verdict(before, manifestsOf(), { vue: "^3.5.24" })).toEqual({ ok: true, problems: [] });
+  });
+
+  it("is a change that the check refuses when the recipe did not declare it", () => {
+    recipe("with-vue", { "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }) });
+    const before = manifestsOf();
+    applyFrom("with-vue");
+    const refused = verdict(before, manifestsOf(), {});
+    expect(refused.ok).toBe(false);
+    expect(refused.problems).toEqual([
+      'package.json: "vue" was added, and the recipe does not declare it.',
+    ]);
+  });
+
+  it("stops on a package outside the list, names it, and writes and installs nothing", () => {
+    recipe("with-left-pad", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24", "left-pad": "^1.3.0" } }),
+      "site/src/pages/hello.astro": "<p>Hello</p>\n",
+    });
+    const before = manifests();
+    const { error, written } = applyFrom("with-left-pad");
+    expect(written).toBeUndefined();
+    expect(error).toMatch(/^Recipe "with-left-pad": "left-pad" is not in the closed list/);
+    expect(error).not.toContain('"vue" is not');
+    expect(existsSync(join(site, "src", "pages", "hello.astro"))).toBe(false);
+    expect(installs()).toEqual([]);
+    expect(manifests()).toBe(before);
+  });
+
+  it("stops on a range that was not tested and on a file that is not JSON, naming the recipe", () => {
+    recipe("latest", { "packages.json": JSON.stringify({ dependencies: { vue: "latest" } }) });
+    expect(applyFrom("latest").error).toMatch(/^Recipe "latest": "vue" needs a version range/);
+    recipe("broken", { "packages.json": "{ dependencies: " });
+    expect(applyFrom("broken").error).toMatch(/^Recipe "broken": packages\.json is not valid JSON/);
+    expect(installs()).toEqual([]);
+  });
+
+  it("is told apart from a recipe with no packages.json, which never runs npm and leaves the manifests as they were", () => {
+    recipe("plain", { "site/src/pages/plain.astro": "<p>Plain</p>\n" });
+    const before = manifests();
+    expect(applyFrom("plain")).toEqual({ written: ["site/src/pages/plain.astro"] });
+    expect(installs()).toEqual([]);
+    expect(manifests()).toBe(before);
+  });
+
+  it("is not how any recipe of today works: none of the seven declares a package", () => {
+    for (const name of callModule<string[]>(RECIPES, "recipeNames")) {
+      expect(callModule<object>(RECIPES, "declaredPackages", name)).toEqual({});
+      expect(
+        callModule<Array<{ kind: string }>>(RECIPES, "recipeFiles", name).some(
+          (file) => file.kind === "packages",
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("lists packages.json among the files of the recipe, as kind packages, so a page can show it", () => {
+    recipe("with-vue", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }),
+      "site/a.txt": "a",
+    });
+    const files = callModule<Array<{ path: string; kind: string }>>(
+      RECIPES,
+      "recipeFiles",
+      "with-vue",
+      recipes,
+    );
+    expect(files.map(({ path, kind }) => [path, kind])).toEqual([
+      ["packages.json", "packages"],
+      ["site/a.txt", "file"],
+    ]);
+    expect(callModule<object>(RECIPES, "declaredPackages", "with-vue", recipes)).toEqual({
+      vue: "^3.5.24",
+    });
   });
 });
 
