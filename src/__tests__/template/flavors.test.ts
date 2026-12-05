@@ -1347,7 +1347,6 @@ describe("Batch B in Vue: FeatureGrid, ItemCard, Callout, Breadcrumbs, SideCard,
   });
 });
 
-
 describe("Batch A in Svelte: Icon, SectionHeader, StatRow, PageInfo, FlowDiagram, CommandTable and ReferenceTable", () => {
   const BATCH = [
     "icon",
