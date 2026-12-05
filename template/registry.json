@@ -22,6 +22,12 @@
             "src/presentation/components/ui/button.vue",
             "src/presentation/components/ui/button.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/button.svelte",
+            "src/presentation/components/ui/button.ts"
+          ]
         }
       }
     },
@@ -64,6 +70,18 @@
             "src/presentation/components/ui/breadcrumb-page.vue",
             "src/presentation/components/ui/breadcrumb-separator.vue",
             "src/presentation/components/ui/breadcrumb-ellipsis.vue",
+            "src/presentation/components/ui/breadcrumb.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/breadcrumb.svelte",
+            "src/presentation/components/ui/breadcrumb-list.svelte",
+            "src/presentation/components/ui/breadcrumb-item.svelte",
+            "src/presentation/components/ui/breadcrumb-link.svelte",
+            "src/presentation/components/ui/breadcrumb-page.svelte",
+            "src/presentation/components/ui/breadcrumb-separator.svelte",
+            "src/presentation/components/ui/breadcrumb-ellipsis.svelte",
             "src/presentation/components/ui/breadcrumb.ts"
           ]
         }
@@ -180,6 +198,13 @@
             "src/presentation/components/site/card-grid.vue",
             "src/presentation/components/site/item-card.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/item-card.svelte",
+            "src/presentation/components/site/card-grid.svelte",
+            "src/presentation/components/site/item-card.ts"
+          ]
         }
       }
     },
@@ -204,6 +229,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/feature-grid.vue",
+            "src/presentation/components/site/feature-grid.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/feature-grid.svelte",
             "src/presentation/components/site/feature-grid.ts"
           ]
         }
@@ -289,6 +320,12 @@
             "src/presentation/components/site/side-card.vue",
             "src/presentation/components/site/side-card.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/side-card.svelte",
+            "src/presentation/components/site/side-card.ts"
+          ]
         }
       }
     },
@@ -363,6 +400,12 @@
             "src/presentation/components/site/callout.vue",
             "src/presentation/components/site/callout.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/callout.svelte",
+            "src/presentation/components/site/callout.ts"
+          ]
         }
       }
     },
@@ -375,6 +418,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/breadcrumbs.vue",
+            "src/presentation/components/site/breadcrumbs.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/breadcrumbs.svelte",
             "src/presentation/components/site/breadcrumbs.ts"
           ]
         }
@@ -414,6 +463,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/site-footer.vue",
+            "src/presentation/components/site/site-footer.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/site-footer.svelte",
             "src/presentation/components/site/site-footer.ts"
           ]
         }

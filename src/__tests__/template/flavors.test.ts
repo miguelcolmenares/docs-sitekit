@@ -37,22 +37,7 @@ const siteOf = (name: FlavorName) => join(folderOf(name), ...SITE_PATH);
  */
 const REACT_ONLY: Record<FlavorName, string[]> = {
   vue: ["badge", "card", "separator", "sheet", "tabs", "tooltip"],
-  svelte: [
-    "badge",
-    "breadcrumb",
-    "breadcrumbs",
-    "button",
-    "callout",
-    "card",
-    "feature-grid",
-    "item-card",
-    "separator",
-    "sheet",
-    "side-card",
-    "site-footer",
-    "tabs",
-    "tooltip",
-  ],
+  svelte: ["badge", "card", "separator", "sheet", "tabs", "tooltip"],
 };
 
 const VUE_SRC = srcOf("vue");
@@ -1664,6 +1649,493 @@ describe("Batch A in Svelte: Icon, SectionHeader, StatRow, PageInfo, FlowDiagram
       expect(svelteOf("flow-diagram")).toMatch(/\{#if step\.detail\}/);
       expect(svelteOf("flow-diagram")).toMatch(/\{#if step\.command\}/);
       expect(svelteOf("command-table")).toMatch(/\{#if row\.note\}/);
+    });
+  });
+});
+
+describe("Batch B in Svelte: FeatureGrid, ItemCard, Callout, Breadcrumbs, SideCard, SiteFooter, and the button and breadcrumb primitives", () => {
+  const BATCH = [
+    "feature-grid",
+    "item-card",
+    "callout",
+    "breadcrumbs",
+    "side-card",
+    "site-footer",
+  ] as const;
+  const REACT_SITE = join(SRC, "presentation", "components", "site");
+  const REACT_UI = join(SRC, "presentation", "components", "ui");
+  const SVELTE_SITE = siteOf("svelte");
+  const SVELTE_UI = join(srcOf("svelte"), "presentation", "components", "ui");
+  const BREADCRUMB_PARTS = [
+    "breadcrumb",
+    "breadcrumb-list",
+    "breadcrumb-item",
+    "breadcrumb-link",
+    "breadcrumb-page",
+    "breadcrumb-separator",
+    "breadcrumb-ellipsis",
+  ];
+  const pascal = (name: string) =>
+    name.replace(/(^|-)([a-z0-9])/g, (_, __, char: string) => char.toUpperCase());
+  const reactOf = (name: string) => read(join(REACT_SITE, `${name}.tsx`));
+  const svelteOf = (name: string) => read(join(SVELTE_SITE, `${name}.svelte`));
+  const barrelOf = (name: string) => read(join(SVELTE_SITE, `${name}.ts`));
+  /** Every Svelte file that makes up a React file: `ItemCard` and `CardGrid` share `item-card.tsx`. */
+  const svelteFilesOf = (name: string) =>
+    name === "item-card" ? ["item-card", "card-grid"].map(svelteOf) : [svelteOf(name)];
+
+  const listsOf = (source: string) =>
+    [
+      ...source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/^\s*(import|export)\b.*$/gm, "")
+        .matchAll(/"([^"\n]*)"/g),
+    ]
+      .map((match) => match[1]!)
+      .filter((text) => /[ -]/.test(text));
+
+  /** What the `<script module>` block of a `.svelte` file defines, run: its exported values. */
+  const moduleScriptOf = (source: string) => {
+    const block = /<script module lang="ts">([\s\S]*?)<\/script>/.exec(source)![1]!;
+    const { outputText } = ts.transpileModule(block, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const exports: Record<string, unknown> = {};
+    new Function("exports", outputText)(exports);
+    return exports;
+  };
+
+  const props = JSON.parse(read(join(SRC, "examples", "props.json"))) as Record<string, Table[]>;
+  const propsSvelte = JSON.parse(read(join(SRC, "examples", "props.svelte.json"))) as Record<
+    string,
+    Table[]
+  >;
+  interface Row {
+    name: string;
+    type: string;
+    text: string;
+    default?: string;
+    allowed?: string;
+  }
+  interface Table {
+    label: string;
+    rows: Row[];
+  }
+
+  it("has a Svelte entry in the registry for each component and primitive, with the files that make it", () => {
+    for (const name of BATCH) {
+      const files = registry.components[name]!.flavors!.svelte!.files;
+      expect(files.length).toBeGreaterThanOrEqual(2);
+      expect(files).toContain(`src/presentation/components/site/${name}.svelte`);
+      expect(files).toContain(`src/presentation/components/site/${name}.ts`);
+      expect(barrelOf(name)).toContain(`export { default as ${pascal(name)}`);
+      expect(barrelOf(name)).toContain(`from "./${name}.svelte";`);
+    }
+    expect(registry.components["item-card"]!.flavors!.svelte!.files).toEqual([
+      "src/presentation/components/site/item-card.svelte",
+      "src/presentation/components/site/card-grid.svelte",
+      "src/presentation/components/site/item-card.ts",
+    ]);
+    expect(registry.components["button"]!.flavors!.svelte!.files).toEqual([
+      "src/presentation/components/ui/button.svelte",
+      "src/presentation/components/ui/button.ts",
+    ]);
+    expect(registry.components["breadcrumb"]!.flavors!.svelte!.files).toEqual([
+      ...BREADCRUMB_PARTS.map((part) => `src/presentation/components/ui/${part}.svelte`),
+      "src/presentation/components/ui/breadcrumb.ts",
+    ]);
+  });
+
+  it("is the whole flavor: every component of the site that has a `.tsx` file has a Svelte entry too, but the six primitives no page imports", () => {
+    const missing = Object.entries(registry.components)
+      .filter(([, entry]) => entry.files.some((file) => file.endsWith(".tsx")))
+      .filter(([, entry]) => !entry.flavors?.svelte)
+      .map(([name]) => name)
+      .sort();
+    expect(missing).toEqual(["badge", "card", "separator", "sheet", "tabs", "tooltip"]);
+    expect(missing).toEqual(REACT_ONLY.svelte);
+  });
+
+  it("keeps the domain in the domain: no flavor file defines a type or a rule that the domain has", () => {
+    expect(svelteOf("item-card")).toMatch(/import type \{ Tone \} from "@\/domain";/);
+    expect(svelteOf("feature-grid")).toMatch(/from "@\/domain\/brands";/);
+    expect(svelteOf("site-footer")).toMatch(/from "@\/domain\/brands";/);
+  });
+
+  it("is written for Svelte 5 in every file, the parts of the breadcrumb included: runes and snippets, none of the Svelte 4 syntax", () => {
+    const everyFile = [
+      ...BATCH.flatMap((name) => svelteFilesOf(name)),
+      ...BREADCRUMB_PARTS.concat("button").map((part) => read(join(SVELTE_UI, `${part}.svelte`))),
+    ];
+    expect(everyFile).toHaveLength(6 + 1 + 7 + 1);
+    for (const svelte of everyFile) {
+      expect(svelte).toMatch(/<script lang="ts">/);
+      expect(svelte).toMatch(/interface Props \{|interface Props extends /);
+      expect(svelte).toMatch(/\}: Props =\s*\$props\(\);/);
+      expect(svelte).not.toMatch(
+        /\bexport let\b|<slot\b|\$:\s|\$\$props|\$\$restProps|on:\w+=|createEventDispatcher|<style\b/,
+      );
+      // They render on the server and nothing in them runs in the browser.
+      expect(svelte).not.toMatch(/\$state|\$effect|onMount|\bwindow\.|\bdocument\./);
+      expect(svelte).not.toMatch(/\bimport .* from "(react|react-dom|lucide-react)"/);
+    }
+  });
+
+  for (const name of BATCH) {
+    describe(`${pascal(name)}, its file and its names`, () => {
+      it("has the class lists of the React component, character for character", () => {
+        const lists = listsOf(reactOf(name));
+        // `Breadcrumbs` has one class list of its own: the rest is in the primitive.
+        expect(lists.length).toBeGreaterThanOrEqual(name === "breadcrumbs" ? 1 : 3);
+        const svelte = svelteFilesOf(name).join("\n");
+        for (const list of lists)
+          expect({ list, inSvelte: svelte.includes(list) }).toEqual({ list, inSvelte: true });
+      });
+
+      it("re-exports from its `.ts` everything that the React file exports", () => {
+        const barrel = barrelOf(name);
+        const names = [
+          ...reactOf(name).matchAll(/^export (?:function|interface|const|type) (\w+)/gm),
+        ].map((m) => m[1]!);
+        expect(names.length).toBeGreaterThan(0);
+        for (const exported of names)
+          expect({ exported, reexported: new RegExp(`\\b${exported}\\b`).test(barrel) }).toEqual({
+            exported,
+            reexported: true,
+          });
+        expect(barrel).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+      });
+
+      it("exports what the React file exports besides the component from `<script module>`, in the same order", () => {
+        const module = [
+          ...svelteOf(name).matchAll(/<script module\b[^>]*>([\s\S]*?)<\/script>/g),
+        ].map((m) => m[1]);
+        const found = [
+          ...module.join("\n").matchAll(/^\s*export (?:function|interface|const|type) (\w+)/gm),
+        ].map((m) => m[1]!);
+        // The component is the default export of the file, so what the React file names besides it is what the
+        // `<script module>` block exports. `CardGrid` is a file of its own.
+        const besides = [
+          ...reactOf(name).matchAll(/^export (?:function|interface|const|type) (\w+)/gm),
+        ]
+          .map((m) => m[1]!)
+          .filter(
+            (symbol) => symbol !== pascal(name) && !["CardGrid", "ItemCard"].includes(symbol),
+          );
+        expect(found).toEqual(besides);
+      });
+
+      it("has the props of the React component in its table, with the same description, default and values", () => {
+        const react = props[name]!;
+        const tables = propsSvelte[name]!;
+        expect(tables.length).toBe(react.length);
+        react.forEach((table, index) => {
+          const other = tables[index]!;
+          expect(other.label).toBe(table.label);
+          const byName = new Map(other.rows.map((row) => [row.name, row]));
+          for (const row of table.rows) {
+            // `children` of React is the `children` snippet of Svelte, which the table calls a slot.
+            const twin = byName.get(row.name);
+            expect({ name: row.name, found: Boolean(twin) }).toEqual({
+              name: row.name,
+              found: true,
+            });
+            expect(twin!.text).toBe(row.text);
+            expect(twin!.default).toBe(row.default);
+            expect(twin!.allowed).toBe(row.allowed);
+            if (row.name !== "children") {
+              expect({ name: row.name, type: twin!.type }).toEqual({
+                name: row.name,
+                type: row.type,
+              });
+            }
+          }
+        });
+      });
+    });
+  }
+
+  it("has no `client:` directive to ask for: none of them is an island, and no `.astro` file of the kit hydrates one", () => {
+    const pages = files(join(SRC, "pages")).concat(files(join(SRC, "presentation", "layouts")));
+    for (const file of pages.filter((path) => path.endsWith(".astro"))) {
+      const source = read(file);
+      for (const name of [...BATCH.map(pascal), "CardGrid", "Button"]) {
+        expect({
+          file: relative(ROOT, file),
+          hydrated: new RegExp(`<${name}\\b[^>]*client:`).test(source),
+        }).toEqual({ file: relative(ROOT, file), hydrated: false });
+      }
+    }
+  });
+
+  describe("ItemCard and CardGrid", () => {
+    it("takes `className` and puts it last, and the whole card is the link", () => {
+      const svelte = svelteOf("item-card");
+      expect(svelte).toMatch(/cn\(\s*"group flex h-full[^"]*",\s*className,?\s*\)/);
+      expect(svelte).toMatch(/<a\s+\{\.\.\.rest\}\s+\{href\}/);
+      expect(svelte).toMatch(/\bclassName\?: string;/);
+      expect(read(join(SVELTE_SITE, "card-grid.svelte"))).toMatch(
+        /cn\("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3", className\)/,
+      );
+    });
+
+    it("lets any other attribute of a link, such as `data-filter-item`, go to the anchor: the rest of the props, spread before `href` and `class`", () => {
+      const svelte = svelteOf("item-card");
+      expect(svelte).toMatch(
+        /interface Props extends Omit<HTMLAnchorAttributes, "title" \| "children" \| "class" \| "href"> \{/,
+      );
+      expect(svelte).toMatch(/import type \{ HTMLAnchorAttributes \} from "svelte\/elements";/);
+      expect(svelte).toMatch(/className,\s+\.\.\.rest\s+\}: Props = \$props\(\);/);
+    });
+
+    it("draws the badge with ToneBadge only when it has text, the paragraph only when it has a description", () => {
+      const svelte = svelteOf("item-card");
+      expect(svelte).toMatch(/import ToneBadge from "\.\/tone-badge\.svelte";/);
+      expect(svelte).toMatch(/\{#if badge\}\s+<div class="mb-4">/);
+      expect(svelte).toMatch(/<ToneBadge \{tone\} dot>\{badge\}<\/ToneBadge>/);
+      expect(svelte).toMatch(/\{#if description\}\s+<p/);
+      expect(svelte).toMatch(/aria-hidden="true"/);
+    });
+
+    it("names both components from the one path that the layouts import", () => {
+      const barrel = barrelOf("item-card");
+      expect(barrel).toMatch(/export \{ default as ItemCard \} from "\.\/item-card\.svelte";/);
+      expect(barrel).toMatch(/export \{ default as CardGrid \} from "\.\/card-grid\.svelte";/);
+    });
+  });
+
+  describe("Callout", () => {
+    const svelte = svelteOf("callout");
+    const react = reactOf("callout");
+
+    it("has the five kinds, in the same order, with the same label, tone and edge", () => {
+      const kinds = (source: string) =>
+        [
+          ...source
+            .replace(/\s+/g, " ")
+            .matchAll(
+              /(note|tip|important|warning|caution): \{ icon: (\w+), label: "(\w+)", tone: "([\w-]+)", edge: "([\w-]+)"/g,
+            ),
+        ].map((m) => m.slice(1).join("|"));
+      expect(kinds(react)).toHaveLength(5);
+      expect(kinds(svelte)).toEqual(kinds(react));
+    });
+
+    it("chooses its status colors in this file, where the rule test reads them", () => {
+      expect(svelte).toMatch(/text-success/);
+      expect(svelte).toMatch(/text-warn/);
+      expect(svelte).toMatch(/text-destructive/);
+      expect(barrelOf("callout")).not.toMatch(
+        /\b(text|bg|border)-(success|warn|danger|destructive)\b/,
+      );
+    });
+
+    it("is a note and not an alert, with `data-callout`, and says its title or the name of the kind", () => {
+      expect(svelte).toMatch(/role="note"/);
+      expect(svelte).toMatch(/data-callout=\{kind\}/);
+      expect(svelte).not.toMatch(/role="alert"/);
+      expect(svelte).toMatch(/title \?\? current\.label/);
+      expect(svelte).toMatch(/aria-hidden="true"/);
+    });
+
+    it("draws the icon of its kind as a component and puts the text against the title, with no space between", () => {
+      expect(svelte).toMatch(/const Glyph = \$derived\(current\.icon\);/);
+      expect(svelte).toMatch(/<Glyph class=/);
+      expect(svelte).toMatch(/<\/span\s+>\{@render children\(\)\}/);
+    });
+  });
+
+  describe("Breadcrumbs and the breadcrumb primitive", () => {
+    const svelte = svelteOf("breadcrumbs");
+
+    it("draws a separator between two items and not after the last, and a link only for an item with an `href`", () => {
+      expect(svelte).toMatch(/\{#if index < items\.length - 1\}\s+<BreadcrumbSeparator \/>/);
+      expect(svelte).toMatch(/\{#if item\.href\}\s+<BreadcrumbLink/);
+      expect(svelte).toMatch(/\{:else\}\s+<BreadcrumbPage>/);
+      expect(svelte).toContain("inline-flex min-h-11 items-center md:min-h-6");
+    });
+
+    it("imports the primitive from the path of the React file, and no React", () => {
+      expect(svelte).toMatch(/from "@\/presentation\/components\/ui\/breadcrumb";/);
+      expect(svelte).not.toMatch(/from "react"|radix-ui/);
+    });
+
+    it("has the seven parts of the React file, each with its `data-slot`, its classes and its roles", () => {
+      const react = read(join(REACT_UI, "breadcrumb.tsx"));
+      const parts = BREADCRUMB_PARTS.map((part) => read(join(SVELTE_UI, `${part}.svelte`)));
+      const slots = (source: string) =>
+        [...source.matchAll(/data-slot="([\w-]+)"/g)].map((m) => m[1]);
+      expect(slots(react)).toEqual(BREADCRUMB_PARTS);
+      expect(parts.flatMap(slots)).toEqual(BREADCRUMB_PARTS);
+      for (const list of listsOf(react).filter((text) => text !== "breadcrumb")) {
+        expect({ list, inSvelte: parts.some((part) => part.includes(list)) }).toEqual({
+          list,
+          inSvelte: true,
+        });
+      }
+      for (const attribute of [
+        'aria-label="breadcrumb"',
+        'role="presentation"',
+        'role="link"',
+        'aria-disabled="true"',
+        'aria-current="page"',
+      ]) {
+        expect({ attribute, inSvelte: parts.some((part) => part.includes(attribute)) }).toEqual({
+          attribute,
+          inSvelte: true,
+        });
+      }
+      const barrel = read(join(SVELTE_UI, "breadcrumb.ts"));
+      for (const part of ["Breadcrumb", ...BREADCRUMB_PARTS.slice(1).map(pascal)]) {
+        expect(barrel).toMatch(new RegExp(`export \\{ default as ${part} \\}`));
+        expect(react).toMatch(new RegExp(`\\b${part}\\b`));
+      }
+    });
+
+    it("takes the other attributes of its element, as the React parts do: the rest of the props, spread last, and `className` for the classes", () => {
+      for (const part of BREADCRUMB_PARTS) {
+        const source = read(join(SVELTE_UI, `${part}.svelte`));
+        expect({ part, rest: /\{\.\.\.rest\}/.test(source) }).toEqual({ part, rest: true });
+        expect({ part, ownClass: /Omit<[\w<>]+, "children" \| "class">/.test(source) }).toEqual({
+          part,
+          ownClass: true,
+        });
+      }
+    });
+
+    it("leaves a separator that holds any content, and a chevron when it holds none", () => {
+      const source = read(join(SVELTE_UI, "breadcrumb-separator.svelte"));
+      expect(source).toMatch(
+        /\{#if children\}\{@render children\(\)\}\{:else\}<ChevronRight \/>\{\/if\}/,
+      );
+    });
+
+    it("leaves `asChild` out, because no file of the site passes it and a Radix slot does not take an Astro child", () => {
+      const sources = [...BREADCRUMB_PARTS, "button"].map((part) =>
+        read(join(SVELTE_UI, `${part}.svelte`)),
+      );
+      for (const source of sources) {
+        // The comments say why the prop is left out, so they are not part of what is checked.
+        expect(source.replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/asChild|Slot\b|radix/);
+      }
+      const used = files(join(SRC, "presentation"))
+        .concat(files(join(SRC, "pages")))
+        .filter((file) => /\.(astro|tsx)$/.test(file) && !file.includes("/ui/"))
+        .filter((file) => /\basChild\b/.test(read(file)));
+      expect(used.map((file) => relative(ROOT, file))).toEqual([]);
+      for (const table of [...propsSvelte["breadcrumbs"]!, ...propsSvelte["button"]!])
+        expect(table.rows.map((row) => row.name)).not.toContain("asChild");
+    });
+  });
+
+  describe("Button", () => {
+    const svelte = read(join(SVELTE_UI, "button.svelte"));
+    const barrel = read(join(SVELTE_UI, "button.ts"));
+
+    it("uses `buttonVariants` of the file with no React in it, and sets the three `data-` attributes of the React button", () => {
+      expect(svelte).toMatch(
+        /import \{ buttonVariants \} from "@\/presentation\/components\/ui\/button-variants";/,
+      );
+      expect(svelte).toMatch(/cn\(buttonVariants\(\{ variant, size, className \}\)\)/);
+      expect(svelte).toMatch(/data-slot="button"/);
+      expect(svelte).toMatch(/data-variant=\{variant\}/);
+      expect(svelte).toMatch(/data-size=\{size\}/);
+      expect(svelte).not.toMatch(/from "react"|radix-ui|class-variance-authority/);
+    });
+
+    it("has the same defaults as the React button, and takes the attributes of a `<button>` without declaring them", () => {
+      const react = read(join(REACT_UI, "button.tsx"));
+      expect(react).toMatch(/variant = "default",\s+size = "default"/);
+      expect(svelte).toMatch(
+        /const \{ variant = "default", size = "default", className, children, \.\.\.rest \}: Props = \$props\(\);/,
+      );
+      expect(svelte).toMatch(
+        /interface Props extends Omit<HTMLButtonAttributes, "children" \| "class"> \{/,
+      );
+      // As in React, the rest of the props comes after the attributes of the look, so it can replace them.
+      expect(svelte).toMatch(
+        /class=\{cn\(buttonVariants\(\{ variant, size, className \}\)\)\}\s+\{\.\.\.rest\}/,
+      );
+    });
+
+    it("is reached by `{ Button, buttonVariants }` from a path with no extension, through a `.ts`", () => {
+      expect(barrel).toMatch(/export \{ default as Button \} from "\.\/button\.svelte";/);
+      expect(barrel).toMatch(/export \{ buttonVariants \} from "\.\/button-variants";/);
+    });
+  });
+
+  describe("SideCard", () => {
+    const svelte = svelteOf("side-card");
+    const module = moduleScriptOf(svelte) as {
+      SIDE_CARD_VISIBLE_ROWS: number;
+      sideCardHasMore: (card: { rows: unknown[]; links: unknown[]; tags: string[] }) => boolean;
+    };
+    const rows = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
+
+    it("shows three rows on a phone, as the React card does, and has something to expand only past them", () => {
+      expect(module.SIDE_CARD_VISIBLE_ROWS).toBe(3);
+      expect(module.sideCardHasMore({ rows: rows(3), links: [], tags: [] })).toBe(false);
+      expect(module.sideCardHasMore({ rows: rows(3), links: [], tags: ["a"] })).toBe(true);
+      expect(module.sideCardHasMore({ rows: rows(3), links: [{}], tags: [] })).toBe(true);
+      expect(module.sideCardHasMore({ rows: rows(4), links: [], tags: [] })).toBe(true);
+    });
+
+    it("marks what a phone hides, and gives the button the attributes that the page script and the style read", () => {
+      expect(svelte).toMatch(/data-side-card="true"/);
+      expect(svelte).toMatch(/data-extra=\{index >= SIDE_CARD_VISIBLE_ROWS \? "" : undefined\}/);
+      expect(svelte).toMatch(/data-side-card-toggle="true"/);
+      expect(svelte).toMatch(/\bhidden\b/);
+      expect(svelte).toMatch(/aria-expanded="false"/);
+      expect(svelte).toMatch(/type="button"/);
+      expect(svelte).toContain("min-h-11");
+      expect(svelte).toMatch(/\{#if rows\.length > 0\}\s+<dl/);
+    });
+
+    it("has no script of its own: the script of the page, which does not change, runs it", () => {
+      expect(svelte).not.toMatch(/\$state|\$effect|onMount|document\.|window\./);
+      expect(svelte).toContain("presentation/side-card/side-card.ts");
+    });
+  });
+
+  describe("SiteFooter", () => {
+    const svelte = svelteOf("site-footer");
+
+    it("gives the grid one explicit track for the brand and one for each column, at least one", () => {
+      const formula = "`minmax(0,2fr) repeat(${Math.max(columns.length, 1)}, minmax(0,1fr))`";
+      expect(reactOf("site-footer")).toContain(formula);
+      expect(svelte).toContain(formula);
+      // A string for `style`, which Svelte writes as it is, with no trailing semicolon, as React does.
+      expect(svelte).toContain("style={`--footer-tracks:${tracks}`}");
+    });
+
+    it("opens an external link in a new tab with `noopener noreferrer`, and only an external one", () => {
+      expect(svelte).toMatch(/target=\{link\.external \? "_blank" : undefined\}/);
+      expect(svelte).toMatch(/rel=\{link\.external \? "noopener noreferrer" : undefined\}/);
+      expect(svelte).toMatch(/\{#if link\.external\}<ArrowUpRight/);
+    });
+
+    it("draws an icon before the label with `Icon`, and links the version only when it has an `href`", () => {
+      expect(svelte).toMatch(/import Icon from "\.\/icon\.svelte";/);
+      expect(svelte).toMatch(/\{#if link\.icon\}<Icon\s+name=\{link\.icon\}/);
+      expect(svelte).toMatch(/\{#if version\.href\}<a/);
+      expect(svelte).toMatch(/\{:else\}\{version\.label\}\{\/if\}/);
+    });
+
+    it("writes the text against the elements it meets, and a space only where React has one", () => {
+      expect(svelte).toMatch(/\/>\{\/if\}\{link\.label\}\{#if link\.external\}/);
+      expect(svelte).toMatch(/\{credit\.prefix\}\{" "\}<a/);
+      expect(svelte).toMatch(/<Box class="size-5 text-brand" aria-hidden="true" \/> \{name\}/);
+    });
+  });
+
+  describe("FeatureGrid", () => {
+    it("draws each icon with `Icon`, hidden from assistive technology by it, and passes the custom logos on", () => {
+      const svelte = svelteOf("feature-grid");
+      expect(svelte).toMatch(/import Icon from "\.\/icon\.svelte";/);
+      expect(svelte).toMatch(/<Icon name=\{feature\.icon\} \{brands\} className="size-4\.5" \/>/);
+      expect(svelte).toMatch(/<h3 /);
     });
   });
 });

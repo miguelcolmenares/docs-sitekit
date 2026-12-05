@@ -48,6 +48,7 @@ const SITE = "src/presentation/components/site";
 const VUE_SITE = "flavors/vue/src/presentation/components/site";
 const SVELTE_SITE = "flavors/svelte/src/presentation/components/site";
 const VUE_UI = "flavors/vue/src/presentation/components/ui";
+const SVELTE_UI = "flavors/svelte/src/presentation/components/ui";
 const props = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "props" });
 const fields = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "fields" });
 
@@ -61,6 +62,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Button",
     tables: [props("src/presentation/components/ui/button.tsx", "Button")],
     vue: [props(`${VUE_UI}/button.vue`, "Props")],
+    svelte: [props(`${SVELTE_UI}/button.svelte`, "Props")],
     variants: [
       {
         id: "variants",
@@ -181,6 +183,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/site-footer.vue`, "Props"),
       fields(`${VUE_SITE}/site-footer.vue`, "FooterColumn"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/site-footer.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/site-footer.svelte`, "FooterColumn"),
+    ],
     variants: [
       {
         id: "minimal",
@@ -197,6 +203,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/item-card.tsx`, "CardGrid"),
     ],
     vue: [props(`${VUE_SITE}/item-card.vue`, "Props"), props(`${VUE_SITE}/card-grid.vue`, "Props")],
+    svelte: [
+      props(`${SVELTE_SITE}/item-card.svelte`, "Props"),
+      props(`${SVELTE_SITE}/card-grid.svelte`, "Props"),
+    ],
     variants: [
       {
         id: "badge",
@@ -220,6 +230,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/feature-grid.vue`, "Props"),
       fields(`${VUE_SITE}/feature-grid.vue`, "FeatureItem"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/feature-grid.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/feature-grid.svelte`, "FeatureItem"),
     ],
     variants: [
       {
@@ -298,6 +312,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Callout",
     tables: [props(`${SITE}/callout.tsx`, "Callout")],
     vue: [props(`${VUE_SITE}/callout.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/callout.svelte`, "Props")],
     variants: [
       {
         id: "kinds",
@@ -319,6 +334,11 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/side-card.vue`, "Props"),
       fields(`${VUE_SITE}/side-card.vue`, "SideCardRow"),
       fields(`${VUE_SITE}/side-card.vue`, "SideCardLink"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/side-card.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/side-card.svelte`, "SideCardRow"),
+      fields(`${SVELTE_SITE}/side-card.svelte`, "SideCardLink"),
     ],
     variants: [],
   },
@@ -387,6 +407,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Breadcrumbs",
     tables: [props(`${SITE}/breadcrumbs.tsx`, "Breadcrumbs")],
     vue: [props(`${VUE_SITE}/breadcrumbs.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/breadcrumbs.svelte`, "Props")],
     variants: [
       {
         id: "current-only",

@@ -284,4 +284,30 @@ describe("applyFlavor, the Svelte flavor", () => {
     }
     expect(existsSync(join(site, "src/pages/flavor-batch-a.astro"))).toBe(true);
   });
+
+  it("takes the fixture of batch B too: breadcrumbs.tsx names the React primitive, and a page shows both", () => {
+    apply();
+    const written = callModule<string[]>(RECIPES, "applyRecipe", "svelte-batch-b", repo, FIXTURES);
+    expect(written.sort()).toEqual([
+      "react-files-that-import-breadcrumb",
+      "site/src/pages/flavor-batch-b.astro",
+    ]);
+    expect(
+      readFileSync(join(site, "src/presentation/components/site/breadcrumbs.tsx"), "utf8"),
+    ).toMatch(/from "@\/presentation\/components\/ui\/breadcrumb\.tsx";/);
+    expect(existsSync(join(site, "src/pages/flavor-batch-b.astro"))).toBe(true);
+  });
+
+  it("puts every file of batch B in the site, the `ui` folder included", () => {
+    const { written } = apply();
+    for (const path of [
+      "src/presentation/components/ui/button.svelte",
+      "src/presentation/components/ui/breadcrumb-list.svelte",
+      "src/presentation/components/site/card-grid.svelte",
+      "src/presentation/components/site/side-card.svelte",
+    ]) {
+      expect(written).toContain(path);
+      expect(existsSync(join(site, path))).toBe(true);
+    }
+  });
 });
