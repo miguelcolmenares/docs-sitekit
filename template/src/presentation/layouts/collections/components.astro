@@ -7,6 +7,9 @@ import type { PageSpec } from "@/examples/catalog";
 import { exampleFor } from "@/examples/host/examples";
 import { fencedCode } from "@/examples/host/fence";
 import ExampleBlock from "@/examples/host/example-block.astro";
+import FlavorSections from "@/examples/host/flavor-sections.astro";
+import { flavorHeadings } from "@/examples/host/flavors";
+import type { FlavorEntry } from "@/examples/host/flavors";
 import props from "@/examples/props.json";
 import { CommandBox } from "@/presentation/components/site/command-box";
 import { ReferenceTable } from "@/presentation/components/site/reference-table";
@@ -28,7 +31,7 @@ interface Props {
 const page = Astro.props;
 const { doc } = page;
 const spec = PAGE_BY_NAME.get(doc.slug) as PageSpec;
-const entry = registry.components[doc.slug as keyof typeof registry.components] as { files: string[]; requires: string[] };
+const entry = registry.components[doc.slug as keyof typeof registry.components] as FlavorEntry & { requires: string[] };
 const site = loadSite();
 
 /** The example as the pair a block needs: the component to draw, and the highlighted text of its file. */
@@ -56,6 +59,7 @@ const headings = [
   ...(variants.length > 0
     ? [{ depth: 2, slug: "variants", text: "Variants and states" }, ...variants.map(({ variant }) => ({ depth: 3, slug: `variant-${variant.id}`, text: variant.title }))]
     : []),
+  ...flavorHeadings(entry),
   ...page.headings,
 ];
 const h2 = "mt-14 mb-4 border-t border-border pt-4 text-[1.65rem] leading-tight font-semibold tracking-tight text-fg-bright";
@@ -117,6 +121,8 @@ const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-
       </section>
     )
   }
+
+  <FlavorSections doc={doc} name={spec.name} entry={entry} h2={h2} />
 </DocPage>
 
 <script>
