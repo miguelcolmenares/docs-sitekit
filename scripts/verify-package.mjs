@@ -169,6 +169,19 @@ check("tarball carries the Vue flavor: its files, its config and the name of its
     assert(packedPaths.includes(required), `missing ${required}`);
   }
 });
+check(
+  "tarball carries the Svelte flavor: its files, its config and the name of its packages",
+  () => {
+    for (const required of [
+      "template/flavors/svelte/flavor.json",
+      "template/flavors/svelte/astro.config.ts",
+      "template/flavors/svelte/src/presentation/components/site/tone-badge.svelte",
+      "template/flavors/svelte/src/presentation/components/site/tone-badge.ts",
+    ]) {
+      assert(packedPaths.includes(required), `missing ${required}`);
+    }
+  },
+);
 check("tarball has no node_modules, build output, dev config or tests", () => {
   const bad = packedPaths.filter((path) =>
     /node_modules|template\/dist\/|template\/\.astro\/|template\/sitekit\.config\.json|__tests__|\.env/.test(
@@ -546,14 +559,22 @@ check("the generated site depends on no sitekit package and on no private regist
   assert(!existsSync(join(SITE, ".npmrc")), "the site has an .npmrc");
   assert(!/npm\.pkg\.github\.com/.test(manifest), "the lockfile points at a private registry");
 });
-check("init copies no flavor: a site without one has no flavors folder and no Vue file", () => {
-  assert(!existsSync(join(SITE, "flavors")), "the site has a flavors folder");
-  const vue = listFiles(SITE).filter(
-    (file) => !file.includes("node_modules") && /\.vue$/.test(file),
-  );
-  assert(vue.length === 0, `Vue files in a site with no flavor: ${vue.join(", ")}`);
-  assert(!/"vue"|@astrojs\/vue/.test(readFileSync(join(SITE, "package.json"), "utf8")), "Vue");
-});
+check(
+  "init copies no flavor: a site without one has no flavors folder, no Vue file and no Svelte file",
+  () => {
+    assert(!existsSync(join(SITE, "flavors")), "the site has a flavors folder");
+    const files = listFiles(SITE).filter(
+      (file) => !file.includes("node_modules") && /\.(vue|svelte)$/.test(file),
+    );
+    assert(files.length === 0, `Vue or Svelte files in a site with no flavor: ${files.join(", ")}`);
+    assert(
+      !/"vue"|@astrojs\/vue|"svelte"|@astrojs\/svelte/.test(
+        readFileSync(join(SITE, "package.json"), "utf8"),
+      ),
+      "Vue or Svelte in the manifest",
+    );
+  },
+);
 check("init refuses a folder that already has files", () => {
   let message = "";
   try {
@@ -1889,6 +1910,147 @@ check(
     );
   },
 );
+
+console.log("5g/6 The Svelte flavor: ToneBadge in Svelte, in a site made by init");
+// The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
+// the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
+// that the folder in the package builds. The page of the fixture shows the Svelte badge and the React badge side by side,
+// and e2e/specs/flavor-svelte.spec.ts compares them. The site is `flavor-svelte`, served under /flavor-svelte/.
+const SVELTE_REPO = join(WORK, "flavor-svelte-repo");
+const SVELTE_SITE = join(SVELTE_REPO, "site");
+const svelteKit = (args) => run("node", [CLI, ...args], { cwd: SVELTE_REPO });
+mkdirSync(SVELTE_REPO, { recursive: true });
+run("git", ["init", "-q", "-b", "main"], { cwd: SVELTE_REPO });
+run("git", ["remote", "add", "origin", "https://github.com/demo/flavor-svelte.git"], {
+  cwd: SVELTE_REPO,
+});
+write(
+  join(SVELTE_REPO, "package.json"),
+  JSON.stringify({
+    name: "flavor-svelte",
+    version: "1.0.0",
+    description: "A project with a documentation site that has Svelte components.",
+    license: "MIT",
+  }),
+);
+write(join(SVELTE_REPO, "README.md"), "# Flavor Svelte\n\nA project with Svelte components.\n");
+write(join(SVELTE_REPO, "LICENSE"), "MIT License\n");
+write(
+  join(SVELTE_REPO, "docs", "getting-started.md"),
+  "# Getting started\n\nInstall the package and use it.\n",
+);
+svelteKit(["init"]);
+const svelteConfigPath = join(SVELTE_SITE, "sitekit.config.json");
+const svelteConfig = JSON.parse(readFileSync(svelteConfigPath, "utf8"));
+svelteConfig.deploy.repositoryVisibility = "public";
+// The hero draws a badge only when the config has one, and the hero passes `className` to the badge.
+svelteConfig.hero.badge = "Svelte components";
+writeFileSync(svelteConfigPath, `${JSON.stringify(svelteConfig, null, 2)}\n`);
+const svelteApplied = applyFlavor(
+  "svelte",
+  SVELTE_SITE,
+  join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
+);
+applyRecipe("svelte-tone-badge", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
+runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: SVELTE_SITE });
+check(
+  "svelte flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
+  () => {
+    for (const path of svelteApplied.written) {
+      assert(existsSync(join(SVELTE_SITE, path)), `missing ${path}`);
+    }
+    assert(!existsSync(join(SVELTE_SITE, "flavors")), "the site has a flavors folder");
+    assert(!existsSync(join(SVELTE_SITE, "flavor.json")), "flavor.json was copied");
+  },
+);
+check(
+  "svelte flavor: the site depends on no sitekit package and on no private registry, Svelte included",
+  () => {
+    const manifest = readFileSync(join(SVELTE_SITE, "package.json"), "utf8");
+    const lock = readFileSync(join(SVELTE_SITE, "package-lock.json"), "utf8");
+    assert(
+      /"svelte": "\^5\./.test(manifest) && /"@astrojs\/svelte": "\^9\./.test(manifest),
+      "no Svelte",
+    );
+    assert(!/"vue"|@astrojs\/vue/.test(manifest), "the Svelte site has Vue");
+    assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
+    assert(!existsSync(join(SVELTE_SITE, ".npmrc")), "the site has an .npmrc");
+    assert(!/npm\.pkg\.github\.com/.test(lock), "the lockfile points at a private registry");
+    const elsewhere = Object.entries(JSON.parse(lock).packages)
+      .filter(
+        ([name, entry]) =>
+          name !== "" &&
+          entry.resolved &&
+          !entry.resolved.startsWith("https://registry.npmjs.org/"),
+      )
+      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+    assert(
+      elsewhere.length === 0,
+      `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+    );
+  },
+);
+// `astro check` resolves the import of a `.svelte` file through the shim of `@astrojs/svelte`, and does not type the props
+// (found in #143), so this proves that the import resolves and that nothing else in the site broke. It is not a type check.
+check("svelte flavor: astro check accepts the `.svelte` file and its barrel, with 0 errors", () => {
+  const result = capture("npm", ["run", "check"], { cwd: SVELTE_SITE });
+  assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+  assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: SVELTE_SITE,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+check(
+  "svelte flavor: the site builds, passes check --dist, and has a page with both badges",
+  () => {
+    const page = join(SVELTE_SITE, "dist", "flavor-tone-badge", "index.html");
+    assert(existsSync(page), "no page for the fixture");
+    const html = readFileSync(page, "utf8");
+    assert(
+      /data-flavor-list="svelte"/.test(html) && /data-flavor-list="react"/.test(html),
+      "lists",
+    );
+    assert(
+      /Safe to publish/.test(svelteKit(["check", "--dist", "site/dist"])),
+      "check --dist failed",
+    );
+  },
+);
+check("svelte flavor: the badge is HTML from the server, and no page loads Svelte", () => {
+  const dist = join(SVELTE_SITE, "dist");
+  const base = "/flavor-svelte/";
+  // The runtime of Svelte names itself: it sets `globalThis.__svelte` and its errors link to svelte.dev/e/.
+  const hasSvelte = (file) => /__svelte|svelte\.dev\/e\//.test(readFileSync(file, "utf8"));
+  // The scripts that a page loads: the ones it names, and the ones those import. A chunk that holds Svelte is not a
+  // failure unless a page reaches it, as with the Vue flavor.
+  const loadedBy = (page) => {
+    const html = readFileSync(join(dist, page), "utf8");
+    const queue = [...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g)].map(
+      (match) => join(dist, match[1].replace(base, "")),
+    );
+    const seen = new Set();
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (seen.has(file) || !existsSync(file)) continue;
+      seen.add(file);
+      for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+        queue.push(join(file, "..", next[1]));
+      }
+    }
+    return { html, scripts: [...seen] };
+  };
+  for (const page of ["flavor-tone-badge/index.html", "index.html"]) {
+    const { html, scripts } = loadedBy(page);
+    assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+    assert(
+      !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+      "the badge is an island",
+    );
+    const withSvelte = scripts.filter(hasSvelte);
+    assert(withSvelte.length === 0, `${page} loads Svelte: ${withSvelte.join(", ")}`);
+  }
+});
 
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:

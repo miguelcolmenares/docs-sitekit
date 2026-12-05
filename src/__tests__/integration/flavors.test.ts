@@ -84,12 +84,13 @@ beforeEach(() => {
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 describe("a site made by init, without a flavor", () => {
-  it("is the site it always was: no flavors folder, no Vue file, no Vue package", () => {
+  it("is the site it always was: no flavors folder, no Vue or Svelte file, no Vue or Svelte package", () => {
     const paths = tree(site);
     expect(paths.filter((path) => path.startsWith("flavors/"))).toEqual([]);
-    expect(paths.filter((path) => /\.vue$/.test(path))).toEqual([]);
+    expect(paths.filter((path) => /\.(vue|svelte)$/.test(path))).toEqual([]);
     expect(Object.keys(manifest().dependencies)).not.toContain("vue");
-    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).not.toMatch(/vue/);
+    expect(Object.keys(manifest().dependencies)).not.toContain("svelte");
+    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).not.toMatch(/vue|svelte/);
   });
 });
 
@@ -104,7 +105,7 @@ describe("applyFlavor", () => {
     );
 
   it("knows the flavors of the template by the folders in template/flavors", () => {
-    expect(callModule<string[]>(FLAVORS, "flavorNames", TEMPLATE_ROOT)).toEqual(["vue"]);
+    expect(callModule<string[]>(FLAVORS, "flavorNames", TEMPLATE_ROOT)).toEqual(["svelte", "vue"]);
   });
 
   it("copies the files of the flavor over the site, and not flavor.json", () => {
@@ -152,8 +153,8 @@ describe("applyFlavor", () => {
   });
 
   it("says which flavors there are when the name is wrong", () => {
-    expect(() => callModule(FLAVORS, "applyFlavor", "svelte", site, TEMPLATE_ROOT)).toThrow(
-      /There is no flavor "svelte"\. The flavors are: vue\./,
+    expect(() => callModule(FLAVORS, "applyFlavor", "angular", site, TEMPLATE_ROOT)).toThrow(
+      /There is no flavor "angular"\. The flavors are: svelte, vue\./,
     );
   });
 
@@ -180,5 +181,60 @@ describe("applyFlavor", () => {
       ).toMatch(/import \{ Icon \} from "\.\/icon\.tsx";/);
     }
     expect(existsSync(join(site, "src/pages/flavor-batch-a.astro"))).toBe(true);
+  });
+});
+
+describe("applyFlavor, the Svelte flavor", () => {
+  const apply = () =>
+    callModule<{ written: string[]; dependencies: string[] }>(
+      FLAVORS,
+      "applyFlavor",
+      "svelte",
+      site,
+      TEMPLATE_ROOT,
+    );
+
+  it("copies the files of the flavor over the site: a config, the component and the `.ts` that names it", () => {
+    const before = tree(site);
+    const { written } = apply();
+    expect(written).toEqual([
+      "astro.config.ts",
+      "src/presentation/components/site/tone-badge.svelte",
+      "src/presentation/components/site/tone-badge.ts",
+    ]);
+    expect(tree(site).filter((path) => !before.includes(path))).toEqual([
+      "src/presentation/components/site/tone-badge.svelte",
+      "src/presentation/components/site/tone-badge.ts",
+    ]);
+    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).toMatch(
+      /integrations: \[react\(\), svelte\(\), sitemap\(\), reportFindings\(\)\]/,
+    );
+  });
+
+  it("adds the two packages of the flavor to the dependencies, in order, and keeps every other one", () => {
+    const before = manifest().dependencies;
+    expect(apply().dependencies).toEqual(["svelte", "@astrojs/svelte"]);
+    const after = manifest().dependencies;
+    expect(Object.keys(after)).toEqual(Object.keys(after).sort());
+    expect(after["svelte"]).toMatch(/^\^5\./);
+    expect(after["@astrojs/svelte"]).toMatch(/^\^9\./);
+    for (const [name, range] of Object.entries(before)) expect(after[name]).toBe(range);
+    expect(Object.keys(after).length).toBe(Object.keys(before).length + 2);
+    expect(Object.keys(after)).not.toContain("vue");
+  });
+
+  it("takes a fixture of the e2e that applies on top of it: a diff of ItemCard and a page", () => {
+    apply();
+    const written = callModule<string[]>(
+      RECIPES,
+      "applyRecipe",
+      "svelte-tone-badge",
+      repo,
+      FIXTURES,
+    );
+    expect(written.sort()).toEqual(["item-card", "site/src/pages/flavor-tone-badge.astro"]);
+    expect(
+      readFileSync(join(site, "src/presentation/components/site/item-card.tsx"), "utf8"),
+    ).toMatch(/import \{ ToneBadge \} from "\.\/tone-badge\.tsx";/);
   });
 });
