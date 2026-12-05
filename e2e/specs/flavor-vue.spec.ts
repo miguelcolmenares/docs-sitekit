@@ -86,29 +86,42 @@ const inCase = (page: Page, name: string, flavor: "vue" | "react" = "vue") =>
 const shapeOfCase = (page: Page, name: string, flavor: "vue" | "react") =>
   inCase(page, name, flavor).evaluate((root) => {
     type Shape = string | { tag: string; attrs: [string, string][]; children: Shape[] };
-    const shape = (node: Node): Shape[] => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const text = node.textContent?.trim();
-        return text ? [text] : [];
+    // React writes `{a} · {b}` as several text nodes with a comment between them, and Vue writes one text node. The
+    // browser draws the same, so text that runs on without an element in between is compared as one string.
+    const children = (parent: Node): Shape[] => {
+      const out: Shape[] = [];
+      let text = "";
+      const flush = () => {
+        const trimmed = text.replace(/\s+/g, " ").trim();
+        if (trimmed) out.push(trimmed);
+        text = "";
+      };
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
+        else if (node instanceof Element) {
+          flush();
+          out.push(shape(node));
+        }
       }
-      if (!(node instanceof Element)) return [];
-      const lucide = node.closest("svg")?.classList.contains("lucide") ?? false;
-      return [
-        {
-          tag: node.tagName.toLowerCase(),
-          attrs: [...node.attributes]
-            .map((attribute): [string, string] => [
-              attribute.name,
-              lucide && node.tagName === "path" && attribute.name === "d"
-                ? attribute.value.replace(/\s+/g, "")
-                : attribute.value,
-            ])
-            .sort(([a], [b]) => (a < b ? -1 : 1)),
-          children: [...node.childNodes].flatMap(shape),
-        },
-      ];
+      flush();
+      return out;
     };
-    return [...root.children].flatMap(shape);
+    const shape = (node: Element): Shape => {
+      const lucide = node.closest("svg")?.classList.contains("lucide") ?? false;
+      return {
+        tag: node.tagName.toLowerCase(),
+        attrs: [...node.attributes]
+          .map((attribute): [string, string] => [
+            attribute.name,
+            lucide && node.tagName === "path" && attribute.name === "d"
+              ? attribute.value.replace(/\s+/g, "")
+              : attribute.value,
+          ])
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+        children: children(node),
+      };
+    };
+    return children(root);
   });
 
 /** The colors and the font of every element of a wrapper, in tree order, as the browser computes them. */
@@ -409,6 +422,367 @@ test.describe("Batch A written in Vue", () => {
       // left out here, and the label is checked to come from the two twins and nothing else.
       const shared = page.locator('[role="region"][aria-label="Keys of the search group"]');
       await expect(shared).toHaveCount(2);
+      const { violations } = await new AxeBuilder({ page })
+        .disableRules(["landmark-unique"])
+        .analyze();
+      expect(violations.map((violation) => violation.id)).toEqual([]);
+    });
+  }
+});
+
+// Batch B of the markup components (task #138): FeatureGrid, ItemCard with CardGrid, Callout, Breadcrumbs, SideCard and
+// SiteFooter, and the `button` and `breadcrumb` primitives. verify-package.mjs adds the fixture page `flavor-batch-b`, built
+// like the one of batch A: each section holds the Vue component and its React twin, drawn with the same props.
+const BATCH_B = `${BASE}flavor-batch-b/`;
+const CASES_B = [
+  "feature-grid",
+  "item-card",
+  "callout",
+  "breadcrumbs",
+  "breadcrumb",
+  "button",
+  "side-card",
+  "site-footer",
+] as const;
+
+test.describe("Batch B written in Vue", () => {
+  for (const name of CASES_B) {
+    test(`${name}: is the same element tree as the React component, with the same tags, classes, attributes and text`, async ({
+      page,
+    }) => {
+      await page.goto(BATCH_B);
+      const vue = await shapeOfCase(page, name, "vue");
+      expect(vue.length).toBeGreaterThan(0);
+      expect(vue).toEqual(await shapeOfCase(page, name, "react"));
+    });
+  }
+
+  test("FeatureGrid: two columns from md up and one on a phone, an icon that assistive technology skips, and a brand logo", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(BATCH_B);
+    const grid = inCase(page, "feature-grid").locator(":scope > div");
+    await expect(grid.locator("article")).toHaveCount(3);
+    const columns = () =>
+      grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    expect(await columns()).toBe(2);
+    await expect(grid.locator("article svg")).toHaveCount(3);
+    for (const svg of await grid.locator("article svg").all())
+      await expect(svg).toHaveAttribute("aria-hidden", "true");
+    // The second icon is the logo of a brand, filled with the color of the text, and the third is the custom one.
+    await expect(grid.locator("article svg").nth(1)).toHaveAttribute("fill", "currentColor");
+    await expect(grid.locator("article svg").nth(2).locator("path")).toHaveCount(1);
+    await expect(grid.locator("h3")).toHaveText([
+      "Pages that load at once",
+      "Brand logo as the icon",
+      "A custom logo",
+    ]);
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await columns()).toBe(1);
+  });
+
+  test("ItemCard: the whole card is the link, a data attribute falls to the link, and the badge and the text are optional", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(BATCH_B);
+    const cards = inCase(page, "item-card").locator("a");
+    await expect(cards).toHaveCount(4);
+    await expect(cards.nth(0)).toHaveAttribute("href", "/flavor-vue/docs/a/");
+    await expect(cards.nth(0)).toHaveAttribute("data-filter-item", "");
+    await expect(cards.nth(0)).toHaveAttribute("data-filter-tags", '["guide"]');
+    // The badge says its status in words, with a dot that is hidden from assistive technology.
+    await expect(cards.nth(0).locator("div.mb-4 > span")).toHaveText("Guide");
+    await expect(cards.nth(0).locator("div.mb-4 > span > span[aria-hidden='true']")).toHaveCount(1);
+    await expect(cards.nth(1).locator("div.mb-4 > span")).toHaveText("Beta");
+    // The third card has no badge and no description: no paragraph and no badge wrapper.
+    await expect(cards.nth(2).locator("p")).toHaveCount(0);
+    await expect(cards.nth(2).locator("div.mb-4")).toHaveCount(0);
+    await expect(cards.nth(2).locator("h3")).toHaveText("A card with no badge and no description");
+    // `className` goes after the classes of the card.
+    expect((await cards.nth(3).getAttribute("class"))!.endsWith(" mt-2")).toBe(true);
+    // Three columns from lg, one on a phone, and a card is as tall as its row.
+    const grid = inCase(page, "item-card").locator("div.grid").first();
+    const columns = () =>
+      grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    expect(await columns()).toBe(3);
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await columns()).toBe(1);
+  });
+
+  test("Callout: a note and not an alert, with the label of its kind or its own title, and a tone for each kind", async ({
+    page,
+  }) => {
+    await page.goto(BATCH_B);
+    const callouts = inCase(page, "callout").locator("aside");
+    await expect(callouts).toHaveCount(7);
+    for (const callout of await callouts.all())
+      await expect(callout).toHaveAttribute("role", "note");
+    await expect(callouts.locator("[role='alert']")).toHaveCount(0);
+    await expect(
+      callouts.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-callout"))),
+    ).resolves.toEqual(["note", "tip", "important", "warning", "caution", "warning", "note"]);
+    await expect(callouts.locator("span.uppercase")).toHaveText([
+      "Note",
+      "Tip",
+      "Important",
+      "Warning",
+      "Caution",
+      "Before you upgrade",
+      "Note",
+    ]);
+    for (const icon of await callouts.locator(":scope > svg").all())
+      await expect(icon).toHaveAttribute("aria-hidden", "true");
+    // Five kinds, five different colors of label: the label says the kind in words too.
+    const colors = await callouts
+      .locator("span.uppercase")
+      .evaluateAll((nodes) => nodes.slice(0, 5).map((node) => getComputedStyle(node).color));
+    expect(new Set(colors).size).toBe(5);
+  });
+
+  test("Breadcrumbs: a named navigation, links of 44px on a phone, the current page without a link, a separator between two items", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(BATCH_B);
+    const trail = inCase(page, "breadcrumbs").locator("nav").first();
+    await expect(trail).toHaveAttribute("aria-label", "breadcrumb");
+    await expect(trail.locator("a")).toHaveText(["Home", "Docs"]);
+    for (const link of await trail.locator("a").all())
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const current = trail.locator("[aria-current='page']");
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveAttribute("role", "link");
+    await expect(current).toHaveAttribute("aria-disabled", "true");
+    await expect(trail.locator("li[role='presentation']")).toHaveCount(2);
+    // A trail of one item has no link and no separator.
+    const single = inCase(page, "breadcrumbs").locator("nav").nth(1);
+    await expect(single.locator("a")).toHaveCount(0);
+    await expect(single.locator("li[role='presentation']")).toHaveCount(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+
+  test("The breadcrumb primitive: its own name for the navigation, a separator that holds any content, and an ellipsis with a hidden word", async ({
+    page,
+  }) => {
+    await page.goto(BATCH_B);
+    const nav = inCase(page, "breadcrumb").locator("nav");
+    await expect(nav).toHaveAttribute("aria-label", "Trail of the primitive");
+    await expect(nav).toHaveAttribute("data-slot", "breadcrumb");
+    const separators = nav.locator("li[data-slot='breadcrumb-separator']");
+    await expect(separators.nth(0)).toHaveText("/");
+    await expect(separators.nth(1).locator("svg")).toHaveCount(1);
+    await expect(nav.locator("[data-slot='breadcrumb-ellipsis'] .sr-only")).toHaveText("More");
+    await expect(nav.locator("[data-slot='breadcrumb-item']").last()).toHaveClass(/font-semibold/);
+  });
+
+  test("The button primitive: the `data-` attributes of the look, the attributes of a button, and a class added last", async ({
+    page,
+  }) => {
+    await page.goto(BATCH_B);
+    const buttons = inCase(page, "button").locator("button");
+    await expect(buttons).toHaveCount(16);
+    for (const [index, variant] of [
+      "default",
+      "destructive",
+      "outline",
+      "secondary",
+      "ghost",
+      "link",
+    ].entries()) {
+      await expect(buttons.nth(index)).toHaveAttribute("data-variant", variant);
+      await expect(buttons.nth(index)).toHaveAttribute("data-size", "default");
+      await expect(buttons.nth(index)).toHaveAttribute("data-slot", "button");
+    }
+    await expect(buttons.nth(7)).toHaveAttribute("data-size", "xs");
+    await expect(buttons.nth(7)).toHaveAttribute("aria-label", "Size xs");
+    const disabled = buttons.nth(14);
+    await expect(disabled).toBeDisabled();
+    const last = buttons.nth(15);
+    await expect(last).toHaveAttribute("type", "submit");
+    await expect(last).toHaveAttribute("data-test", "extra");
+    expect(((await last.getAttribute("class")) ?? "").endsWith("min-h-11")).toBe(true);
+    // The heights of the look: 36, 24, 32 and 40 pixels, and the squares of the icon sizes.
+    const heights = await buttons.evaluateAll((nodes) =>
+      nodes.slice(6, 14).map((node) => Math.round(node.getBoundingClientRect().height)),
+    );
+    expect(heights).toEqual([36, 24, 32, 40, 36, 24, 32, 40]);
+  });
+
+  test("SideCard: a description list, three rows and the rest marked for a phone, and a toggle that is hidden until a script runs", async ({
+    page,
+  }) => {
+    await page.goto(BATCH_B);
+    const cards = inCase(page, "side-card").locator("aside");
+    await expect(cards).toHaveCount(4);
+    const first = cards.nth(0);
+    await expect(first).toHaveAttribute("aria-label", "Details");
+    await expect(first.locator("dl > div")).toHaveCount(5);
+    await expect(first.locator("dl > div[data-extra]")).toHaveCount(2);
+    await expect(first.locator("ul[aria-label='Links'][data-extra]")).toHaveCount(1);
+    await expect(first.locator("ul[aria-label='Tags'][data-extra]")).toHaveCount(1);
+    // Without the script of the page nothing is collapsed, and the button is hidden: no dead control.
+    const toggle = first.locator("[data-side-card-toggle]");
+    await expect(toggle).toHaveAttribute("hidden", "");
+    await expect(toggle).toBeHidden();
+    await expect(first.locator("dl > div[data-extra]").first()).toBeVisible();
+    await expect(cards.nth(1)).toHaveAttribute("aria-label", "Short card");
+    await expect(cards.nth(1).locator("[data-side-card-toggle]")).toHaveCount(0);
+    // A card with only tags has no list of rows, and its first list has no margin above it.
+    await expect(cards.nth(2).locator("dl")).toHaveCount(0);
+    await expect(cards.nth(2).locator("ul[aria-label='Tags']")).not.toHaveClass(/mt-5/);
+  });
+
+  test("SideCard: the script of the page collapses it on a phone and expands it, as for the React card", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(BATCH_B);
+    // The script of a detail page is not in this page, so the same few lines are run here on both cards.
+    await page.evaluate(() => {
+      for (const card of document.querySelectorAll<HTMLElement>("[data-side-card]")) {
+        const toggle = card.querySelector<HTMLButtonElement>("[data-side-card-toggle]");
+        if (!toggle) continue;
+        card.dataset.js = "";
+        toggle.hidden = false;
+        toggle.addEventListener("click", () => {
+          if ("expanded" in card.dataset) delete card.dataset.expanded;
+          else card.dataset.expanded = "";
+          toggle.setAttribute("aria-expanded", String("expanded" in card.dataset));
+        });
+      }
+    });
+    for (const flavor of ["vue", "react"] as const) {
+      const card = inCase(page, "side-card", flavor).locator("aside").first();
+      const extra = card.locator("dl > div[data-extra]").first();
+      await expect(extra).toBeHidden();
+      const toggle = card.locator("[data-side-card-toggle]");
+      await expect(toggle).toBeVisible();
+      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await toggle.click();
+      await expect(extra).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    }
+  });
+
+  test("SiteFooter: a track for the brand and one for each column on desktop, one column on a phone, and links that open safely", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(BATCH_B);
+    const footers = inCase(page, "site-footer").locator("footer");
+    await expect(footers).toHaveCount(3);
+    const columns = () =>
+      footers
+        .first()
+        .locator("div.grid")
+        .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    expect(await columns()).toBe(3);
+    const navs = footers.first().locator("nav");
+    await expect(navs).toHaveCount(2);
+    await expect(navs.first()).toHaveAttribute("aria-label", "Project");
+    const external = footers.first().locator("a[target='_blank']");
+    await expect(external).toHaveCount(3);
+    for (const link of await external.all())
+      await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(
+      footers.first().locator("a:not([target])[href^='/flavor-vue/']").first(),
+    ).not.toHaveAttribute("rel", /.*/);
+    // The version is a link when it has an address, and plain text when it has none.
+    await expect(footers.first().locator("a[href$='/changelog/']")).toHaveText("v1.2.3");
+    await expect(footers.nth(1).locator("a[href$='/changelog/']")).toHaveCount(0);
+    await expect(footers.nth(1)).toContainText("widget · MIT licensed · v1.2.3");
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await columns()).toBe(1);
+    for (const link of await footers.first().locator("nav a").all())
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("is in the HTML that the server sends: no script runs for the components, and none of them is an island", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ baseURL: SITE, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(BATCH_B);
+    for (const name of CASES_B) {
+      await expect(page.locator(`[data-case="${name}"] astro-island`)).toHaveCount(0);
+      expect(await shapeOfCase(page, name, "vue")).toEqual(await shapeOfCase(page, name, "react"));
+    }
+    // Without a script the whole side card shows, and the toggle stays hidden.
+    await expect(inCase(page, "side-card").locator("[data-side-card-toggle]").first()).toBeHidden();
+    await expect(inCase(page, "side-card").locator("dl > div[data-extra]").first()).toBeVisible();
+    await context.close();
+  });
+
+  test("sends no Vue and no icon set to the browser, and makes no request to another host", async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+    const bodies: string[] = [];
+    page.on("response", async (response) => {
+      if (response.url().endsWith(".js")) bodies.push(await response.text());
+    });
+    await page.goto(BATCH_B);
+    await page.waitForLoadState("networkidle");
+    expect(requests.filter((url) => !url.startsWith(SITE))).toEqual([]);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.filter((text) => /createSSRApp|createApp\(|__VUE|@vue\//.test(text))).toEqual([]);
+    expect(
+      bodies.filter((text) =>
+        /OctagonAlert|MessageSquareWarning|lucide-chevron-right|ArrowUpRight/.test(text),
+      ),
+    ).toEqual([]);
+  });
+
+  for (const width of WIDTHS) {
+    test(`fits at ${width}px: no horizontal scroll, and each Vue component is as wide and as high as its React twin`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(BATCH_B);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      for (const name of CASES_B) {
+        const vue = await sizesOfCase(page, name, "vue");
+        expect(vue.length).toBeGreaterThan(0);
+        expect({ name, sizes: vue }).toEqual({
+          name,
+          sizes: await sizesOfCase(page, name, "react"),
+        });
+      }
+    });
+  }
+
+  for (const value of ["dark", "light"] as const) {
+    for (const width of [320, 1280]) {
+      test(`reaches WCAG AA in the ${value} theme at ${width}px, and has the colors of the React components`, async ({
+        page,
+      }) => {
+        await theme(page, value);
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(BATCH_B);
+        expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(value);
+        await settle(page);
+        const { offenders, checked } = await measureContrast(page);
+        expect(checked).toBeGreaterThan(80);
+        expect(offenders).toEqual([]);
+        for (const name of CASES_B) {
+          expect(await stylesOfCase(page, name, "vue")).toEqual(
+            await stylesOfCase(page, name, "react"),
+          );
+        }
+      });
+    }
+
+    test(`has no accessibility violation in the ${value} theme`, async ({ page }) => {
+      await theme(page, value);
+      await page.goto(BATCH_B);
+      await settle(page);
+      // The page draws each component twice, with the same props, so the landmarks that carry a name (the navigations and
+      // the side cards) share it. That is the comparison and not a defect of either flavor: the rule that asks for unique
+      // names is left out, and the page is checked to have the four side cards that it should.
+      await expect(inCase(page, "side-card").locator("aside")).toHaveCount(4);
       const { violations } = await new AxeBuilder({ page })
         .disableRules(["landmark-unique"])
         .analyze();
