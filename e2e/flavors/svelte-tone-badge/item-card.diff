@@ -1,12 +1,13 @@
 --- a/site/src/presentation/components/site/item-card.tsx
 +++ b/site/src/presentation/components/site/item-card.tsx
-@@ -1,7 +1,7 @@
- import { ArrowRight } from "lucide-react";
+@@ -2,8 +2,8 @@
+ import type { BrandGlyph } from "@/domain/brands";
  import { cn } from "@/infrastructure/cn";
+ import { Icon } from "./icon";
 -import { ToneBadge } from "./tone-badge";
 -import type { Tone } from "./tone-badge";
 +import { ToneBadge } from "./tone-badge.tsx";
 +import type { Tone } from "./tone-badge.tsx";
  
  /**
-  * A link card for a catalog: an optional badge, a mono title, a description and a hint. Any other attribute of
+  * A link card for a catalog: an optional icon tile, an optional badge, a mono title, a description and a hint.

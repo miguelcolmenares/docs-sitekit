@@ -169,11 +169,11 @@ describe.each(NAMES)("the %s flavor, in template/flavors/<name>", (name) => {
   const entries = Object.entries(registry.components).filter(([, entry]) => entry.flavors?.[name]);
   const listed = entries.flatMap(([, entry]) => entry.flavors![name]!.files);
 
-  it("is described by a flavor.json that names it, leaves out the React files and swaps seven files", () => {
+  it("is described by a flavor.json that names it, leaves out the React files and swaps eight files", () => {
     expect(flavor.name).toBe(name);
     expect(flavor.omit).toEqual(["**/*.tsx", "components.json"]);
     expect(flavor).not.toHaveProperty("dependencies");
-    expect(flavor.swapped).toHaveLength(7);
+    expect(flavor.swapped).toHaveLength(8);
   });
 
   it("lists in the registry every file of its `src` that is a component or a helper of one, and swaps the others", () => {
@@ -266,9 +266,9 @@ describe.each(NAMES)("the %s flavor, in template/flavors/<name>", (name) => {
     expect(own).toEqual({ ...template, compilerOptions: rest });
   });
 
-  it("swaps the seven files by the icon package alone: the copy is its original with the icons of the flavor and `class`", () => {
+  it("swaps the eight files by the icon package alone: the copy is its original with the icons of the flavor and `class`", () => {
     const rest = flavor.swapped.filter((file) => !file.endsWith("callout-icons.ts"));
-    expect(rest).toHaveLength(6);
+    expect(rest).toHaveLength(7);
     for (const file of rest) {
       const original = read(join(TEMPLATE, file));
       // The lucide components an `.astro` file draws are the names it imports from the package, and they take `class`.
@@ -1229,11 +1229,17 @@ describe("Batch B in Vue: FeatureGrid, ItemCard, Callout, Breadcrumbs, SideCard,
   describe("ItemCard and CardGrid", () => {
     it("takes `className` and puts it last, and the whole card is the link", () => {
       const vue = vueOf("item-card");
-      expect(vue).toMatch(/cn\(\s*'group flex h-full[^']*',\s*className,?\s*\)/);
-      expect(vue).toMatch(/<a\s+:href="href"/);
+      // As in React, the classes of the card are built once, with `className` last, and each branch adds its layout.
+      expect(vue).toMatch(/cn\(\s*"group rounded-lg[^"]*",\s*className,?\s*\)/);
+      expect(vue).toMatch(
+        /<a\s+v-if="icon"\s+:href="href"\s+:class="cn\('flex h-full items-start gap-4', cardClass\(\)\)"/,
+      );
+      expect(vue).toMatch(
+        /<a\s+v-else\s+:href="href"\s+:class="cn\('flex h-full flex-col', cardClass\(\)\)"/,
+      );
       expect(vue).toMatch(/\bclassName\?: string;/);
       expect(read(join(VUE_SITE, "card-grid.vue"))).toMatch(
-        /cn\('grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3', className\)/,
+        /cn\(\s*'grid grid-cols-1 gap-4',\s*tiles \? 'md:grid-cols-2 2xl:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-3',\s*className,?\s*\)/,
       );
     });
 
@@ -2001,11 +2007,17 @@ describe("Batch B in Svelte: FeatureGrid, ItemCard, Callout, Breadcrumbs, SideCa
   describe("ItemCard and CardGrid", () => {
     it("takes `className` and puts it last, and the whole card is the link", () => {
       const svelte = svelteOf("item-card");
-      expect(svelte).toMatch(/cn\(\s*"group flex h-full[^"]*",\s*className,?\s*\)/);
-      expect(svelte).toMatch(/<a\s+\{\.\.\.rest\}\s+\{href\}/);
+      // As in React, the classes of the card are built once, with `className` last, and each branch adds its layout.
+      expect(svelte).toMatch(/cn\(\s*"group rounded-lg[^"]*",\s*className,?\s*\)/);
+      expect(svelte).toMatch(
+        /<a \{\.\.\.rest\} \{href\} class=\{cn\("flex h-full items-start gap-4", cardClass\)\}>/,
+      );
+      expect(svelte).toMatch(
+        /<a \{\.\.\.rest\} \{href\} class=\{cn\("flex h-full flex-col", cardClass\)\}>/,
+      );
       expect(svelte).toMatch(/\bclassName\?: string;/);
       expect(read(join(SVELTE_SITE, "card-grid.svelte"))).toMatch(
-        /cn\("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3", className\)/,
+        /cn\(\s*"grid grid-cols-1 gap-4",\s*tiles \? "md:grid-cols-2 2xl:grid-cols-3" : "md:grid-cols-2 lg:grid-cols-3",\s*className,?\s*\)/,
       );
     });
 
