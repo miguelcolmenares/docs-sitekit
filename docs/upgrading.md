@@ -181,7 +181,7 @@ A site that did not edit them gets the new versions. A site that did has a `.sit
 
 ## A site that edited `doc-page.astro`
 
-The grid of `doc-page.astro` changed. It has a new named slot, `wide`, for a page whose example needs the room of the right column, and the head (breadcrumbs, title and description) and the foot (the page info, the `after` slot, and `Previous` and `Next`) moved into two new files, `doc-header.astro` and `doc-foot.astro`, in the same folder. The `after` slot of `doc-page.astro` now passes through `doc-foot.astro`. A page that does not give the `wide` slot has the same HTML as before.
+The grid of `doc-page.astro` changed. It has a new named slot, `wide`, for a page whose example needs the room of the right column, and the head (breadcrumbs, title and description) and the foot (the page info, the `after` slot, and `Previous` and `Next`) moved into two new files, `doc-header.astro` and `doc-foot.astro`, in the same folder. The `after` slot of `doc-page.astro` now passes through `doc-foot.astro`. A page that does not give the `wide` slot has the same HTML as before. A detail page, one with `card` in its frontmatter, does not draw the `wide` slot, so its content goes in the default slot.
 
 A site that did not edit `doc-page.astro` gets the new version and the two new files with `sitekit upgrade`. A site that did keeps its file, gets the new files, and finds the kit's version next to it as `doc-page.astro.sitekit-new` to merge. Bring over the new grid and the `wide` slot, and replace the head and the foot with `DocHeader` and `DocFoot`, or leave your file as it is: it still works, and only a page that gives `wide` needs the new grid. A site has no page with `wide` until you write one.
 
