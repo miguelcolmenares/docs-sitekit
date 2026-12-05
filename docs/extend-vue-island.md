@@ -194,6 +194,10 @@ That is 30,664 B. For comparison, the Astro renderer for React, which the `Comma
 
 The guide edits three files of the kit: `package.json`, `package-lock.json` and `astro.config.ts`. `sitekit upgrade` keeps them when the kit did not change them, and when it did, it leaves yours as they are and writes the kit's version next to each as `.sitekit-new`, for you to merge. It never removes the packages, the integration, the `.vue` files or the page. The kit bumps its dependencies often, so expect this: [A site with its own packages](./upgrading.md#a-site-with-its-own-packages) says how to merge, and that `npm install` comes after. `sitekit check` passes with the `.sitekit-new` files in place.
 
+## Together with Svelte and React
+
+A site can have a Vue island, a Svelte island and the React components of the kit on the same page. Each one is rendered on the server and loads its own runtime, and a page that has none of them loads none of the three. [Use a Svelte component](./extend-svelte-island.md#together-with-vue-and-react) shows the line `integrations` of `astro.config.ts` when you follow both guides.
+
 ## Where this stops
 
 - The components of the kit are React. This guide does not change them, and a Vue island cannot use them. It can sit next to them on a page.

@@ -166,7 +166,7 @@ The island sees only what the page gives it. These rules are from the Astro docu
 - **A Svelte file cannot import an `.astro` component.** To put an Astro component inside an island, pass it as a slot from the page.
 - **Only an `.astro` file can use components of several frameworks.** That is why the page is an `.astro` file, and why the directives below are written there.
 
-The Astro page names the Svelte way of writing a slot as the `<slot />` element, with a `name` attribute for a named one, and it says nothing about snippets. The recipe tests the snippets with `@astrojs/svelte` 9.1.6 and `svelte` 5.60.2, and the guide uses them because Svelte 5 deprecates `<slot>`: it still works, and a component that uses runes gets a deprecation warning for it.
+The Astro documentation names the Svelte way of writing a slot as the `<slot />` element, with a `name` attribute for a named one, and it says nothing about snippets. The recipe tests the snippets with `@astrojs/svelte` 9.1.6 and `svelte` 5.60.2, and the guide uses them because Svelte 5 deprecates `<slot>`: it still works, and a component that uses runes gets a deprecation warning for it.
 
 ## When the island loads
 
