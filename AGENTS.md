@@ -71,7 +71,9 @@ and measured in the browser on every route; the meter is itself tested against p
 - **Scrollable regions need `tabindex="0"`**, set in the HTML so it works without JavaScript.
 - **Touch targets are 44px on a phone** (24px is the floor). A link inside a sentence is exempt.
 - **No layout is trusted until it is measured** at 320px: no horizontal scroll, columns side by side or stacked as intended.
-- **`asChild` does not work with Astro children.** In `.astro` files use `buttonVariants` on the element.
+- **`asChild` does not work with Astro children.** In `.astro` files use `buttonVariants` on the element, imported from `ui/button-variants`, not from `ui/button`.
+- **An `.astro` file does not import a `.tsx` file unless it renders a component from it.** A helper that returns a string, a class list or data lives in a `.ts` file, so a site with no React can import it (`button-variants.ts`, `cn.ts`). A test checks it. A type-only import is allowed.
+- **A file that moves inside the registry is a change of the registry, of `sitekit upgrade` and of `docs/upgrading.md`.** The old path keeps working (`button.tsx` exports `buttonVariants` again), and a test upgrades a site made before.
 - **Client directives exist only in `.astro` files.** A component with an interactive island is `.astro`.
 - **Astro 7 needs Node 22.23.4 or newer**, and `astro preview` goes to the background without a terminal: the e2e uses its own static
   server that behaves like GitHub Pages (`e2e/serve.mjs`).

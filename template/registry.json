@@ -10,7 +10,10 @@
     },
     "button": {
       "description": "Button and buttonVariants, from shadcn/ui.",
-      "files": ["src/presentation/components/ui/button.tsx"],
+      "files": [
+        "src/presentation/components/ui/button.tsx",
+        "src/presentation/components/ui/button-variants.ts"
+      ],
       "requires": ["cn"],
       "example": "src/examples/button"
     },
