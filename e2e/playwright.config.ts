@@ -10,6 +10,8 @@ const NAV_PORT = PORT + 2;
 // The site that the recipes of "Extending your site" are applied to, built by verify-package, is served on the one after that.
 const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
+// The site with the Vue flavor, built by verify-package, is served on the one after that.
+const FLAVOR_PORT = PORT + 5;
 
 export default defineConfig({
   testDir: join(import.meta.dirname, "specs"),
@@ -61,6 +63,12 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/header-site --base /widget/ --port ${HEADER_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${HEADER_PORT}/widget/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/flavor-vue-repo/site/dist --base /flavor-vue/ --port ${FLAVOR_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${FLAVOR_PORT}/flavor-vue/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

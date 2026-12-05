@@ -49,11 +49,18 @@ export function kindOf(path) {
   return path.endsWith(".diff") ? "diff" : "file";
 }
 
-/** The files of a recipe: the path in the repository, the kind and the absolute path of the fixture. */
-export function recipeFiles(name) {
-  const folder = join(RECIPES_DIR, name);
+/**
+ * The files of a recipe: the path in the repository, the kind and the absolute path of the fixture. `from` is the folder
+ * that holds the fixtures, `e2e/recipes/` unless a test of something else, such as a flavor, has fixtures of its own.
+ */
+export function recipeFiles(name, from = RECIPES_DIR) {
+  const folder = join(from, name);
   if (!existsSync(folder)) {
-    throw new Error(`There is no recipe "${name}". The recipes are: ${recipeNames().join(", ")}.`);
+    throw new Error(
+      from === RECIPES_DIR
+        ? `There is no recipe "${name}". The recipes are: ${recipeNames().join(", ")}.`
+        : `There is no fixture "${name}" in ${from}.`,
+    );
   }
   return listFiles(folder).map((path) => ({
     path,
@@ -81,9 +88,9 @@ export function mergeConfig(base, patch) {
  * Apply a recipe to a repository that has a site made by `init`. Returns the paths it wrote, relative to the repository.
  * A diff that does not apply throws with what `git apply` said.
  */
-export function applyRecipe(name, repository) {
+export function applyRecipe(name, repository, from = RECIPES_DIR) {
   const written = [];
-  for (const { path, kind, source } of recipeFiles(name)) {
+  for (const { path, kind, source } of recipeFiles(name, from)) {
     if (kind === "diff") {
       try {
         execFileSync("git", ["apply", "--whitespace=nowarn", source], {

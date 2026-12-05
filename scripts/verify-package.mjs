@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
+import { applyFlavor } from "./flavors.mjs";
 import { applyRecipe } from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -156,6 +157,16 @@ check("tarball has no example and no layout that only the project site uses", ()
   );
   assert(bad.length === 0, `unexpected files: ${bad.slice(0, 5).join(", ")}`);
   assert(packedPaths.includes("template/registry.json"), "the registry is missing");
+});
+check("tarball carries the Vue flavor: its files, its config and the name of its packages", () => {
+  for (const required of [
+    "template/flavors/vue/flavor.json",
+    "template/flavors/vue/astro.config.ts",
+    "template/flavors/vue/src/presentation/components/site/tone-badge.vue",
+    "template/flavors/vue/src/presentation/components/site/tone-badge.ts",
+  ]) {
+    assert(packedPaths.includes(required), `missing ${required}`);
+  }
 });
 check("tarball has no node_modules, build output, dev config or tests", () => {
   const bad = packedPaths.filter((path) =>
@@ -533,6 +544,14 @@ check("the generated site depends on no sitekit package and on no private regist
   assert(!manifest.includes("docs-sitekit"), "the site depends on the CLI");
   assert(!existsSync(join(SITE, ".npmrc")), "the site has an .npmrc");
   assert(!/npm\.pkg\.github\.com/.test(manifest), "the lockfile points at a private registry");
+});
+check("init copies no flavor: a site without one has no flavors folder and no Vue file", () => {
+  assert(!existsSync(join(SITE, "flavors")), "the site has a flavors folder");
+  const vue = listFiles(SITE).filter(
+    (file) => !file.includes("node_modules") && /\.vue$/.test(file),
+  );
+  assert(vue.length === 0, `Vue files in a site with no flavor: ${vue.join(", ")}`);
+  assert(!/"vue"|@astrojs\/vue/.test(readFileSync(join(SITE, "package.json"), "utf8")), "Vue");
 });
 check("init refuses a folder that already has files", () => {
   let message = "";
@@ -1655,6 +1674,135 @@ check(
     assert(previewPage.includes('sandbox="allow-scripts"'), "preview sandbox changed");
   },
 );
+console.log("5f/6 The Vue flavor: ToneBadge in Vue, in a site made by init");
+// The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
+// the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
+// that the folder in the package builds. The page of the fixture shows the Vue badge and the React badge side by side,
+// and e2e/specs/flavor-vue.spec.ts compares them. The site is `flavor-vue`, served under /flavor-vue/.
+const FLAVOR_REPO = join(WORK, "flavor-vue-repo");
+const FLAVOR_SITE = join(FLAVOR_REPO, "site");
+const flavorKit = (args) => run("node", [CLI, ...args], { cwd: FLAVOR_REPO });
+mkdirSync(FLAVOR_REPO, { recursive: true });
+run("git", ["init", "-q", "-b", "main"], { cwd: FLAVOR_REPO });
+run("git", ["remote", "add", "origin", "https://github.com/demo/flavor-vue.git"], {
+  cwd: FLAVOR_REPO,
+});
+write(
+  join(FLAVOR_REPO, "package.json"),
+  JSON.stringify({
+    name: "flavor-vue",
+    version: "1.0.0",
+    description: "A project with a documentation site that has Vue components.",
+    license: "MIT",
+  }),
+);
+write(join(FLAVOR_REPO, "README.md"), "# Flavor Vue\n\nA project with Vue components.\n");
+write(join(FLAVOR_REPO, "LICENSE"), "MIT License\n");
+write(
+  join(FLAVOR_REPO, "docs", "getting-started.md"),
+  "# Getting started\n\nInstall the package and use it.\n",
+);
+flavorKit(["init"]);
+const flavorConfigPath = join(FLAVOR_SITE, "sitekit.config.json");
+const flavorConfig = JSON.parse(readFileSync(flavorConfigPath, "utf8"));
+flavorConfig.deploy.repositoryVisibility = "public";
+// The hero draws a badge only when the config has one, and the hero passes `className` to the badge.
+flavorConfig.hero.badge = "Vue components";
+writeFileSync(flavorConfigPath, `${JSON.stringify(flavorConfig, null, 2)}\n`);
+const flavorApplied = applyFlavor(
+  "vue",
+  FLAVOR_SITE,
+  join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
+);
+applyRecipe("vue-tone-badge", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
+runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: FLAVOR_SITE });
+check(
+  "flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
+  () => {
+    for (const path of flavorApplied.written) {
+      assert(existsSync(join(FLAVOR_SITE, path)), `missing ${path}`);
+    }
+    assert(!existsSync(join(FLAVOR_SITE, "flavors")), "the site has a flavors folder");
+    assert(!existsSync(join(FLAVOR_SITE, "flavor.json")), "flavor.json was copied");
+  },
+);
+check(
+  "flavor: the site depends on no sitekit package and on no private registry, Vue included",
+  () => {
+    const manifest = readFileSync(join(FLAVOR_SITE, "package.json"), "utf8");
+    const lock = readFileSync(join(FLAVOR_SITE, "package-lock.json"), "utf8");
+    assert(/"vue": "\^3\./.test(manifest) && /"@astrojs\/vue": "\^7\./.test(manifest), "no Vue");
+    assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
+    assert(!existsSync(join(FLAVOR_SITE, ".npmrc")), "the site has an .npmrc");
+    assert(!/npm\.pkg\.github\.com/.test(lock), "the lockfile points at a private registry");
+    const elsewhere = Object.entries(JSON.parse(lock).packages)
+      .filter(
+        ([name, entry]) =>
+          name !== "" &&
+          entry.resolved &&
+          !entry.resolved.startsWith("https://registry.npmjs.org/"),
+      )
+      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+    assert(
+      elsewhere.length === 0,
+      `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+    );
+  },
+);
+check("flavor: astro check accepts the `.vue` file and checks its props", () => {
+  const result = capture("npm", ["run", "check"], { cwd: FLAVOR_SITE });
+  assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+  assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: FLAVOR_SITE,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+check("flavor: the site builds, passes check --dist, and has a page with both badges", () => {
+  const page = join(FLAVOR_SITE, "dist", "flavor-tone-badge", "index.html");
+  assert(existsSync(page), "no page for the fixture");
+  const html = readFileSync(page, "utf8");
+  assert(/data-flavor-list="vue"/.test(html) && /data-flavor-list="react"/.test(html), "lists");
+  assert(
+    /Safe to publish/.test(flavorKit(["check", "--dist", "site/dist"])),
+    "check --dist failed",
+  );
+});
+check("flavor: the badge is HTML from the server, and no page loads Vue", () => {
+  const dist = join(FLAVOR_SITE, "dist");
+  const base = "/flavor-vue/";
+  const hasVue = (file) =>
+    /createSSRApp|createApp\(|__VUE|@vue\/|vue\.runtime/.test(readFileSync(file, "utf8"));
+  // The scripts that a page loads: the ones it names, and the ones those import. `@astrojs/vue` writes its client chunk
+  // into dist whether or not a page uses it, so a file that holds Vue is not a failure unless a page reaches it.
+  const loadedBy = (page) => {
+    const html = readFileSync(join(dist, page), "utf8");
+    const queue = [...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g)].map(
+      (match) => join(dist, match[1].replace(base, "")),
+    );
+    const seen = new Set();
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (seen.has(file) || !existsSync(file)) continue;
+      seen.add(file);
+      for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+        queue.push(join(file, "..", next[1]));
+      }
+    }
+    return { html, scripts: [...seen] };
+  };
+  for (const page of ["flavor-tone-badge/index.html", "index.html"]) {
+    const { html, scripts } = loadedBy(page);
+    assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+    assert(
+      !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+      "the badge is an island",
+    );
+    const withVue = scripts.filter(hasVue);
+    assert(withVue.length === 0, `${page} loads Vue: ${withVue.join(", ")}`);
+  }
+});
+
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:
 // a site made by an older release has to come out building and passing `check`.

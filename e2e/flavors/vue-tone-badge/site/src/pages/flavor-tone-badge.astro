@@ -1,0 +1,32 @@
+---
+import { ToneBadge } from "@/presentation/components/site/tone-badge";
+import { ToneBadge as ReactToneBadge } from "@/presentation/components/site/tone-badge.tsx";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+
+// The same badges twice: `ToneBadge` is imported with no extension, as every layout does, and a site with the Vue flavor
+// answers with the Vue component. `ReactToneBadge` is the React file, named with its extension, which this site still
+// has because the components that are not in Vue yet (ItemCard) render it. The spec compares the two lists.
+const badges = [
+  { text: "neutral" },
+  { text: "brand", tone: "brand", dot: true },
+  { text: "success", tone: "success", dot: true },
+  { text: "warn", tone: "warn", dot: true },
+  { text: "Published, with a class", tone: "success", dot: true, className: "mb-2" },
+  { text: "Draft", tone: "warn" },
+] as const;
+---
+
+<BaseLayout title="ToneBadge in Vue" description="The badge written in Vue next to the badge written in React.">
+  <div class="mx-auto max-w-site px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">ToneBadge in Vue</h1>
+    <p class="mt-3 max-w-prose text-fg-muted">Two lists of the same badges. The first is written in Vue and the second in React, and the browser draws the same thing.</p>
+    <h2 class="mt-10 text-xl font-semibold text-fg-bright">Vue</h2>
+    <div class="mt-4 flex flex-wrap gap-2" data-flavor-list="vue">
+      {badges.map((badge) => <ToneBadge tone={"tone" in badge ? badge.tone : undefined} dot={"dot" in badge} className={"className" in badge ? badge.className : undefined}>{badge.text}</ToneBadge>)}
+    </div>
+    <h2 class="mt-10 text-xl font-semibold text-fg-bright">React</h2>
+    <div class="mt-4 flex flex-wrap gap-2" data-flavor-list="react">
+      {badges.map((badge) => <ReactToneBadge tone={"tone" in badge ? badge.tone : undefined} dot={"dot" in badge} className={"className" in badge ? badge.className : undefined}>{badge.text}</ReactToneBadge>)}
+    </div>
+  </div>
+</BaseLayout>
