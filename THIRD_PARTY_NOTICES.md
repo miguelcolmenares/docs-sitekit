@@ -61,20 +61,25 @@ The marks belong to their owners. Their use here is to name the product or servi
 
 ## Packages a generated site depends on
 
-These are installed from the public npm registry. They are not copied into this repository, and each keeps its own license.
+These are installed from the public npm registry. They are not copied into this repository, and each keeps its own license. A site made with `--framework vue` has `vue`, `@astrojs/vue` and `@lucide/vue` in place of React, Radix UI and lucide-react.
 
-| Package                                                                                             | License    | Used for                                        |
-| --------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------- |
-| [Astro](https://astro.build) and its integrations                                                   | MIT        | The static site framework                       |
-| [Tailwind CSS](https://tailwindcss.com)                                                             | MIT        | Styling                                         |
-| [React](https://react.dev)                                                                          | MIT        | Components                                      |
-| [Radix UI](https://www.radix-ui.com) (`radix-ui`)                                                   | MIT        | Accessible primitives under the shadcn/ui parts |
-| [lucide-react](https://lucide.dev)                                                                  | ISC        | Icons                                           |
-| [class-variance-authority](https://cva.style)                                                       | Apache-2.0 | Component variants                              |
-| [clsx](https://github.com/lukeed/clsx), [tailwind-merge](https://github.com/dcastil/tailwind-merge) | MIT        | Class names                                     |
-| [Zod](https://zod.dev)                                                                              | MIT        | The config schema                               |
-| [gray-matter](https://github.com/jonschlinkert/gray-matter)                                         | MIT        | Markdown frontmatter                            |
-| [Geist](https://vercel.com/font) via `@fontsource-variable/geist` and `geist-mono`                  | OFL-1.1    | The typefaces, served from the site itself      |
+| Package                                                                                             | License    | Used for                                         |
+| --------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------ |
+| [Astro](https://astro.build) and its integrations                                                   | MIT        | The static site framework                        |
+| [Tailwind CSS](https://tailwindcss.com)                                                             | MIT        | Styling                                          |
+| [React](https://react.dev)                                                                          | MIT        | Components                                       |
+| [Radix UI](https://www.radix-ui.com) (`radix-ui`)                                                   | MIT        | Accessible primitives under the shadcn/ui parts  |
+| [lucide-react](https://lucide.dev)                                                                  | ISC        | Icons                                            |
+| [Vue](https://vuejs.org) (`vue`)                                                                    | MIT        | Components of a site made with `--framework vue` |
+| [`@astrojs/vue`](https://docs.astro.build/en/guides/integrations-guide/vue/)                        | MIT        | Renders the Vue components with Astro            |
+| [`@lucide/vue`](https://lucide.dev)                                                                 | ISC        | Icons of a site made with `--framework vue`      |
+| [class-variance-authority](https://cva.style)                                                       | Apache-2.0 | Component variants                               |
+| [clsx](https://github.com/lukeed/clsx), [tailwind-merge](https://github.com/dcastil/tailwind-merge) | MIT        | Class names                                      |
+| [Zod](https://zod.dev)                                                                              | MIT        | The config schema                                |
+| [gray-matter](https://github.com/jonschlinkert/gray-matter)                                         | MIT        | Markdown frontmatter                             |
+| [Geist](https://vercel.com/font) via `@fontsource-variable/geist` and `geist-mono`                  | OFL-1.1    | The typefaces, served from the site itself       |
+
+The license field and the `LICENSE` file of `lucide-react` and `@lucide/vue` are ISC. Both files also carry the MIT notice of Feather (Cole Bemis, 2013-present) for the icons that Lucide derived from it. The licenses of `vue` (3.5.47) and `@astrojs/vue` (7.1.6) were read from the installed packages, and the one of `@lucide/vue` (1.88.0) as well.
 
 Development and test only, never shipped: Simple Icons (CC0-1.0, read by `npm run build:brands`), Playwright (Apache-2.0), axe-core and `@axe-core/playwright` (MPL-2.0), Jest, ESLint, Prettier, tsdown.
 

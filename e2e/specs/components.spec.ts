@@ -16,8 +16,14 @@ const props = JSON.parse(
   readFileSync(join(TEMPLATE, "src", "examples", "props.json"), "utf8"),
 ) as Record<string, { label: string; rows: unknown[] }[]>;
 const registry = JSON.parse(readFileSync(join(TEMPLATE, "registry.json"), "utf8")) as {
-  components: Record<string, { requires: string[] }>;
+  components: Record<
+    string,
+    { files: string[]; requires: string[]; flavors?: Record<string, { files: string[] }> }
+  >;
 };
+const vueProps = JSON.parse(
+  readFileSync(join(TEMPLATE, "src", "examples", "props.vue.json"), "utf8"),
+) as Record<string, { label: string; rows: unknown[] }[]>;
 
 test.use({ baseURL: OWN });
 test.beforeEach(({ page }) => answerGoogleTags(page));
@@ -74,7 +80,8 @@ for (const spec of PAGES) {
       // One table of props per table of the catalog, with the rows the generated file has.
       const tables = props[spec.name]!;
       for (const table of tables) {
-        const region = page.getByRole("region", { name: table.label });
+        // Exact: the Vue table of the same component has the label "<label> in Vue".
+        const region = page.getByRole("region", { name: table.label, exact: true });
         await expect(region.locator("tbody tr")).toHaveCount(table.rows.length);
       }
       for (const variant of spec.variants)
@@ -505,4 +512,128 @@ test.describe("the footer of the kit's own site", () => {
     await expect(legal).toHaveText(/^docs-sitekit · MIT licensed · v\d+\.\d+\.\d+$/);
     await expect(legal).not.toContainText("©");
   });
+});
+
+// The Vue version of a component is shown as text: its files, its props and its source. This site renders only React,
+// so nothing of Vue may reach the page.
+const WRITTEN_IN_VUE = PAGES.filter((spec) => registry.components[spec.name]!.flavors?.vue);
+const ASTRO_ONLY = PAGES.filter(
+  (spec) => !registry.components[spec.name]!.files.some((file) => file.endsWith(".tsx")),
+);
+const vueSources = (name: string) =>
+  registry.components[name]!.flavors!.vue!.files.filter((file) => file.endsWith(".vue"));
+const vueText = (file: string) =>
+  readFileSync(join(TEMPLATE, "flavors", "vue", file), "utf8").replace(/\n$/, "");
+
+test.describe("the Vue section of a component page", () => {
+  test("covers every page: written in Vue, or an Astro file that a Vue site has too", () => {
+    expect(WRITTEN_IN_VUE.length + ASTRO_ONLY.length).toBe(PAGES.length);
+    expect(WRITTEN_IN_VUE.length).toBeGreaterThan(10);
+  });
+
+  for (const spec of WRITTEN_IN_VUE) {
+    test.describe(spec.title, () => {
+      test("lists the Vue files, the tables of props and slots, and one closed disclosure per source", async ({
+        page,
+      }) => {
+        await page.goto(url(spec.name));
+        await expect(page.locator("h2#vue")).toHaveText("In Vue");
+        const files = registry.components[spec.name]!.flavors!.vue!.files;
+        await expect(page.locator("section[aria-labelledby=vue] ul code")).toHaveText(files);
+        for (const table of vueProps[spec.name]!) {
+          const region = page.getByRole("region", { name: `${table.label} in Vue`, exact: true });
+          await expect(region.locator("tbody tr")).toHaveCount(table.rows.length);
+        }
+        const details = page.locator("section[aria-labelledby=vue] details");
+        await expect(details).toHaveCount(vueSources(spec.name).length);
+        for (const item of await details.all()) await expect(item).not.toHaveAttribute("open", "");
+        // The page links to the section from the table of contents.
+        await expect(page.locator('a[href="#vue"]').first()).toBeAttached();
+      });
+
+      test("shows the text of the .vue file when a disclosure is open", async ({ page }) => {
+        await page.goto(url(spec.name));
+        const details = page.locator("section[aria-labelledby=vue] details");
+        const sources = vueSources(spec.name);
+        for (let at = 0; at < sources.length; at += 1) {
+          await details.nth(at).locator("summary").click();
+          const code = details.nth(at).locator("code").last();
+          expect(await code.evaluate((node) => node.textContent)).toBe(vueText(sources[at]!));
+        }
+      });
+
+      test("loads no Vue: no script and no request names it", async ({ page }) => {
+        const requests: string[] = [];
+        page.on("request", (request) => requests.push(request.url()));
+        await page.goto(url(spec.name));
+        await page.waitForLoadState("networkidle");
+        expect(requests.filter((request) => /vue/i.test(request))).toEqual([]);
+        const html = await page.content();
+        expect(html).not.toMatch(/<script[^>]+src="[^"]*vue/i);
+        expect(html).not.toContain("@astrojs/vue");
+      });
+
+      for (const width of [320, 1280]) {
+        test(`does not scroll sideways at ${width}px with every disclosure open`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(url(spec.name));
+          for (const summary of await page.locator("section[aria-labelledby=vue] summary").all())
+            await summary.click();
+          expect(await overflow(page)).toBeLessThanOrEqual(0);
+        });
+      }
+
+      for (const theme of ["dark", "light"] as const) {
+        test(`reaches WCAG AA in the ${theme} theme at 320px with every disclosure open`, async ({
+          page,
+        }) => {
+          await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+          await page.setViewportSize({ width: 320, height: 900 });
+          await page.goto(url(spec.name));
+          for (const summary of await page.locator("section[aria-labelledby=vue] summary").all())
+            await summary.click();
+          await settle(page);
+          expect((await measureContrast(page)).offenders).toEqual([]);
+        });
+      }
+    });
+  }
+
+  test("reads without JavaScript: the section is there and a disclosure opens with no script", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${OWN}${url("tone-badge")}`);
+    await expect(page.locator("h2#vue")).toBeVisible();
+    const summary = page.locator("section[aria-labelledby=vue] summary").first();
+    await expect(summary).toBeVisible();
+    await expect(page.locator("section[aria-labelledby=vue] details code").last()).toBeHidden();
+    await summary.click();
+    await expect(page.locator("section[aria-labelledby=vue] details code").last()).toBeVisible();
+    await context.close();
+  });
+
+  test("keeps a disclosure at 44 px high on a phone, with the pointer of the buttons", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(url("tone-badge"));
+    const summary = page.locator("section[aria-labelledby=vue] summary").first();
+    expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await summary.evaluate((node) => getComputedStyle(node).cursor)).toBe("pointer");
+  });
+
+  for (const spec of ASTRO_ONLY) {
+    test(`${spec.title} says that it is an Astro file that a Vue site has too, and shows no source`, async ({
+      page,
+    }) => {
+      await page.goto(url(spec.name));
+      await expect(page.locator("h2#vue")).toHaveText("In Vue");
+      await expect(page.locator("section[aria-labelledby=vue]")).toContainText("Astro file");
+      await expect(page.locator("section[aria-labelledby=vue] details")).toHaveCount(0);
+    });
+  }
 });

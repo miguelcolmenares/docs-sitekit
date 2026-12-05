@@ -1,0 +1,98 @@
+---
+import type { Document } from "@/domain";
+import { loadSite, renderMarkdown } from "@/infrastructure";
+import { fencedCode } from "@/examples/host/fence";
+import { FLAVORS, flavorSourcePath, flavorView } from "@/examples/host/flavors";
+import type { FlavorEntry } from "@/examples/host/flavors";
+import { ReferenceTable } from "@/presentation/components/site/reference-table";
+import type { ReferenceRow } from "@/presentation/components/site/reference-table";
+
+// The section of a component page for each framework besides React: the files that `add` writes in a site of that
+// framework, its table of props and slots, and its source in a native disclosure. It is all text, read at build time
+// from `template/flavors/<name>/`, so the page loads no script and no framework for it, and reads with JavaScript off.
+// The page is built with React. A flavor is shown, never rendered here. It is part of the documentation of this
+// project, so it is not part of a generated site.
+interface Props {
+  /** The page being drawn, for the links of the highlighted code. */
+  doc: Document;
+  /** The name of the component, which is the key of its table of props. */
+  name: string;
+  entry: FlavorEntry;
+  /** The class of a heading of level 2, so the section matches the others of the page. */
+  h2: string;
+}
+const { doc, name, entry, h2 } = Astro.props;
+const site = loadSite();
+
+// The source files of the flavors, as text. Only the text is read, so no framework is needed to build the page.
+// A new flavor adds its extension to this pattern and a line to `FLAVORS`.
+const sources = import.meta.glob<string>("../../../flavors/*/src/**/*.vue", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+type PropTables = Record<string, { label: string; rows: ReferenceRow[] }[]>;
+const propTables = import.meta.glob<PropTables>("../props.*.json", { import: "default", eager: true });
+
+const flavors = await Promise.all(
+  FLAVORS.map(async (flavor) => {
+    const view = flavorView(entry, flavor);
+    if (view.kind !== "own") return { view, tables: [], files: [] };
+    const files = await Promise.all(
+      view.sources.map(async (path) => {
+        const text = sources[`../../../${flavorSourcePath(flavor, path)}`] ?? "";
+        const { html } = await renderMarkdown(fencedCode(text, { lang: flavor.name, title: path }), {
+          context: site.linkContext(doc),
+          base: site.config.site.base,
+        });
+        return { name: path.split("/").at(-1), html };
+      }),
+    );
+    return { view, tables: propTables[`../props.${flavor.name}.json`]?.[name] ?? [], files };
+  }),
+);
+
+const list = "mt-3 space-y-1.5 text-fg-muted";
+const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[0.85em] text-fg";
+---
+
+{
+  flavors.map(({ view, tables, files }) => {
+    if (view.kind === "absent") return null;
+    const { flavor } = view;
+    return (
+      <section aria-labelledby={flavor.name} data-flavor={flavor.name}>
+        <h2 id={flavor.name} class={h2}>In {flavor.label}</h2>
+        {view.kind === "shared" ? (
+          <p class="text-fg-muted">
+            This component is an Astro file, not a React one, so a site made with <code class={code}>init --framework {flavor.name}</code> has it too, and{" "}
+            <code class={code}>add</code> writes it there.
+          </p>
+        ) : (
+          <>
+            <p class="text-fg-muted">
+              A site made with <code class={code}>init --framework {flavor.name}</code> has this component written in {flavor.label}, with the same props, the
+              same classes and the same HTML. The example above is the same file, because it imports the component with no extension. In such a site,{" "}
+              <code class={code}>add {name}</code> writes these {flavor.label} files instead of the <code class={code}>.tsx</code> ones:
+            </p>
+            <ul class={list}>
+              {view.files.map((file) => <li><code class={code}>{file}</code></li>)}
+            </ul>
+            {tables.length > 0 && <p class="mt-4 mb-4 text-fg-muted">The props and the slots, built from the {flavor.label} file:</p>}
+            <div class="space-y-6">
+              {tables.map((table) => <ReferenceTable label={`${table.label} in ${flavor.label}`} rows={table.rows} />)}
+            </div>
+            {files.map((file) => (
+              <details class="mt-4 rounded-lg border border-border">
+                <summary class="flex min-h-11 items-center px-4 text-sm font-medium text-fg-muted hover:text-fg-bright">
+                  Source of <code class={`${code} ml-1.5`}>{file.name}</code>
+                </summary>
+                <div class="prose-site border-t border-border [&_.code-block]:m-0 [&_.code-block]:rounded-none [&_.code-block]:border-0" set:html={file.html} />
+              </details>
+            ))}
+          </>
+        )}
+      </section>
+    );
+  })
+}

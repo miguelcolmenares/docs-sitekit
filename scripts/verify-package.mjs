@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { applyFlavorOverReact, flavorNames } from "./flavors.mjs";
 import { applyRecipe } from "./recipes.mjs";
@@ -1181,6 +1181,25 @@ for (const name of flavorNames(PACKED_TEMPLATE)) {
         `React in: ${withReact.map((file) => relative(flavorDist, file)).join(", ")}`,
       );
     });
+    // Last, because it changes the build the checks above compare with the React one. The
+    // browser specs that run against every flavor read v1.3.0, as the React site shows it.
+    check(`${label}: a rebuild after a release shows the new version in the footer`, () => {
+      const manifest = join(repo, "package.json");
+      const original = readFileSync(manifest, "utf8");
+      writeFileSync(manifest, original.replace('"version": "1.2.3"', '"version": "1.3.0"'));
+      const result = capture("npm", ["run", "build"], {
+        cwd: flavorSite,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(
+        result.status === 0,
+        `the build exited with ${result.status}\n${(result.stdout + result.stderr).slice(-800)}`,
+      );
+      assert(
+        />v1\.3\.0</.test(readFileSync(join(flavorDist, "index.html"), "utf8")),
+        "the rebuilt footer does not show v1.3.0",
+      );
+    });
   }
 }
 
@@ -1606,6 +1625,31 @@ check("the site of the project has a page for each component that has an example
     assert(html.includes(`npx docs-sitekit add ${name}`), `${name} has no add command`);
   }
 });
+check(
+  "the site of the project is React only: no Vue in its manifest, its config or its build, and its pages show the Vue source",
+  () => {
+    const template = join(ROOT, "template");
+    const manifest = readFileSync(join(template, "package.json"), "utf8");
+    assert(
+      !/"vue"|@astrojs\/vue|@lucide\/vue/.test(manifest),
+      "the manifest of the template names Vue",
+    );
+    assert(
+      !/@astrojs\/vue|vue\(\)/.test(readFileSync(join(template, "astro.config.ts"), "utf8")),
+      "the Astro config of the template has the Vue integration",
+    );
+    const built = listFiles(join(OWN, "_astro")).filter((file) => /vue/i.test(basename(file)));
+    assert(built.length === 0, `Vue files in the build: ${built.join(", ")}`);
+    const scripts = listFiles(OWN).filter((file) => file.endsWith(".js"));
+    const withVue = scripts.filter((file) =>
+      /createVNode|@vue\/|__VUE_/.test(readFileSync(file, "utf8")),
+    );
+    assert(withVue.length === 0, `a script carries the Vue runtime: ${withVue.join(", ")}`);
+    const page = readFileSync(join(OWN, "components", "tone-badge", "index.html"), "utf8");
+    assert(page.includes('id="vue"') && page.includes("<details"), "the page shows no Vue section");
+    assert(!/<script[^>]+src="[^"]*vue/i.test(page), "the page loads a script named after Vue");
+  },
+);
 check("the site of the project makes no request to another host from a component page", () => {
   const html = readFileSync(join(OWN, "components", "stat-row", "index.html"), "utf8");
   const hosts = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((match) => match[1]);
