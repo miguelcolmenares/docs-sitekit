@@ -4,6 +4,7 @@ import type { DocumentGroup, Tone } from "./document";
 export interface GroupConfig {
   name: string;
   tone: Tone;
+  icon?: string | undefined;
   items: readonly string[];
 }
 
@@ -50,7 +51,14 @@ export function applyGroups<T extends { slug: string }>(
     .map((item) => {
       const found = placement.get(item.slug)!;
       return {
-        item: { ...item, group: { name: found.group.name, tone: found.group.tone } },
+        item: {
+          ...item,
+          group: {
+            name: found.group.name,
+            tone: found.group.tone,
+            ...(found.group.icon ? { icon: found.group.icon } : {}),
+          },
+        },
         index: found.index,
       };
     })

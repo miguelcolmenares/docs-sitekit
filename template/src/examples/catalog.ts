@@ -24,14 +24,53 @@ export interface VariantSpec {
   text: string;
 }
 
+/**
+ * How the example of a page is shown in the tile of its card on the index: laid out in a square canvas of `width`
+ * pixels, centered, and scaled down to the tile with CSS. Nothing is rendered twice and no file is added, so the
+ * miniature cannot drift from the example.
+ */
+export interface MiniatureSpec {
+  /**
+   * The side of the square canvas the example is laid out in, in pixels. A wide example (a hero) needs a wide
+   * canvas to keep its shape, a small one (a badge) a narrow canvas so it is not a speck. Between
+   * `MINIATURE_MIN_WIDTH` and `MINIATURE_MAX_WIDTH`, chosen by looking at the real example at 390 px and on a desktop.
+   */
+  width: number;
+  /**
+   * The file of the folder to draw, without `.astro`: a variant, for an example that cannot be drawn as it is.
+   *
+   * @defaultValue "example"
+   */
+  example?: string;
+}
+
+/** The narrowest canvas of a miniature: below it the scale passes 0.65 on a desktop and the example is bigger than its tile. */
+export const MINIATURE_MIN_WIDTH = 120;
+/** The widest canvas of a miniature: above it the scale is under 0.09 and the example is a smudge. */
+export const MINIATURE_MAX_WIDTH = 640;
+
 /** A component page. */
 export interface PageSpec {
   /** The name in `registry.json`, the slug of the document and the folder of the examples. */
   name: string;
   /** The title of the document, as it is written in the component's code. */
   title: string;
+  /**
+   * The miniature of the card of the index, or `null` when the card keeps its icon. `null` is for a page whose example
+   * runs a script, because the index ships none: `command-box` and `source-to-html` hydrate an island, and
+   * `catalog-filter` attaches a script that would take over the page. A page whose main example hydrates but has a
+   * variant that does not (`hero`, `cta-band`) draws that variant.
+   */
+  miniature: MiniatureSpec | null;
   variants: readonly VariantSpec[];
   tables: readonly TableSpec[];
+  /**
+   * Set when the preview of the main example needs a wider stage than a half of the box, so the page keeps the Preview and
+   * Code tabs at every width. The text is the reason, with the width that was measured. The box splits from 800 px
+   * (`SPLIT_MIN_WIDTH` in `host/split.ts`), and a half is 409 px with both sidebars shown and 497 px at most with the docs menu
+   * hidden. The six pages that have it need 432 to 524 px: the text of a preview is cut, or goes past the edge of its own card.
+   */
+  tabsOnly?: string;
   /**
    * The tables of the same component written in Vue, read from its `.vue` file in `template/flavors/vue/`. Only a
    * component that has a Vue version lists them. They are built into `props.vue.json`, next to `props.json`.
@@ -60,6 +99,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "button",
     title: "Button",
+    miniature: { width: 160 },
     tables: [props("src/presentation/components/ui/button.tsx", "Button")],
     vue: [props(`${VUE_UI}/button.vue`, "Props")],
     svelte: [props(`${SVELTE_UI}/button.svelte`, "Props")],
@@ -89,6 +129,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "tone-badge",
     title: "ToneBadge",
+    miniature: { width: 120 },
     tables: [props(`${SITE}/tone-badge.tsx`, "ToneBadge")],
     vue: [props(`${VUE_SITE}/tone-badge.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/tone-badge.svelte`, "Props")],
@@ -108,6 +149,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "icon",
     title: "Icon",
+    miniature: { width: 140 },
     tables: [props(`${SITE}/icon.tsx`, "Icon")],
     vue: [props(`${VUE_SITE}/icon.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/icon.svelte`, "Props")],
@@ -132,6 +174,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "section-header",
     title: "SectionHeader",
+    miniature: { width: 480 },
     tables: [props(`${SITE}/section-header.tsx`, "SectionHeader")],
     vue: [props(`${VUE_SITE}/section-header.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/section-header.svelte`, "Props")],
@@ -151,6 +194,9 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "hero",
     title: "Hero",
+    miniature: { width: 640, example: "minimal" },
+    tabsOnly:
+      "Its preview needs a stage of 524 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/hero.astro`, "Props")],
     variants: [
       {
@@ -158,11 +204,17 @@ export const PAGES: readonly PageSpec[] = [
         title: "Only what is required",
         text: "A headline, a lede and one action. The badge, the command and the second action are optional.",
       },
+      {
+        id: "compatibility",
+        title: "With the compatibility row",
+        text: "A row at the bottom of the hero that names the framework the site is built on and the ones its own components can use. A name with an `href` is a link, and a logo is hidden from assistive technology because the name is next to it.",
+      },
     ],
   },
   {
     name: "cta-band",
     title: "CtaBand",
+    miniature: { width: 480, example: "minimal" },
     tables: [props(`${SITE}/cta-band.astro`, "Props")],
     variants: [
       {
@@ -175,6 +227,9 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "site-footer",
     title: "SiteFooter",
+    miniature: { width: 640 },
+    tabsOnly:
+      "Its preview needs a stage of 432 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/site-footer.tsx`, "SiteFooter"),
       fields(`${SITE}/site-footer.tsx`, "FooterColumn"),
@@ -198,6 +253,9 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "item-card",
     title: "ItemCard",
+    miniature: { width: 480 },
+    tabsOnly:
+      "Its preview needs a stage of 494 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/item-card.tsx`, "ItemCard"),
       props(`${SITE}/item-card.tsx`, "CardGrid"),
@@ -208,6 +266,11 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SVELTE_SITE}/card-grid.svelte`, "Props"),
     ],
     variants: [
+      {
+        id: "icon",
+        title: "With an icon tile",
+        text: "A square tile at the left of the text, with a lucide icon or a brand logo. The description is cut to two lines, so the cards of a row have the same height.",
+      },
       {
         id: "badge",
         title: "With a badge",
@@ -223,6 +286,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "feature-grid",
     title: "FeatureGrid",
+    miniature: { width: 480 },
     tables: [
       props(`${SITE}/feature-grid.tsx`, "FeatureGrid"),
       fields(`${SITE}/feature-grid.tsx`, "FeatureItem"),
@@ -246,6 +310,9 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "stat-row",
     title: "StatRow",
+    miniature: { width: 480 },
+    tabsOnly:
+      "Its preview needs a stage of 446 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/stat-row.tsx`, "StatRow"), fields(`${SITE}/stat-row.tsx`, "StatItem")],
     vue: [
       props(`${VUE_SITE}/stat-row.vue`, "Props"),
@@ -276,6 +343,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "source-to-html",
     title: "SourceToHtml",
+    miniature: null,
     tables: [
       props(`${SITE}/source-to-html.astro`, "Props"),
       props(`${SITE}/source-to-html-tabs.tsx`, "SourceToHtmlTabs"),
@@ -287,6 +355,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "flow-diagram",
     title: "FlowDiagram",
+    miniature: { width: 320 },
     tables: [
       props(`${SITE}/flow-diagram.tsx`, "FlowDiagram"),
       fields(`${SITE}/flow-diagram.tsx`, "FlowStep"),
@@ -310,6 +379,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "callout",
     title: "Callout",
+    miniature: { width: 480 },
     tables: [props(`${SITE}/callout.tsx`, "Callout")],
     vue: [props(`${VUE_SITE}/callout.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/callout.svelte`, "Props")],
@@ -325,6 +395,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "side-card",
     title: "SideCard",
+    miniature: { width: 480 },
     tables: [
       props(`${SITE}/side-card.tsx`, "SideCard"),
       fields(`${SITE}/side-card.tsx`, "SideCardRow"),
@@ -345,6 +416,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "reference-table",
     title: "ReferenceTable",
+    miniature: { width: 640 },
     tables: [
       props(`${SITE}/reference-table.tsx`, "ReferenceTable"),
       fields(`${SITE}/reference-table.tsx`, "ReferenceRow"),
@@ -368,6 +440,9 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "command-table",
     title: "CommandTable",
+    miniature: { width: 560 },
+    tabsOnly:
+      "Its preview needs a stage of 436 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/command-table.tsx`, "CommandTable"),
       fields(`${SITE}/command-table.tsx`, "CommandRow"),
@@ -391,6 +466,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "command-box",
     title: "CommandBox",
+    miniature: null,
     tables: [props(`${SITE}/command-box.tsx`, "CommandBox")],
     vue: [props(`${VUE_SITE}/command-box.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/command-box.svelte`, "Props")],
@@ -405,6 +481,7 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "breadcrumbs",
     title: "Breadcrumbs",
+    miniature: { width: 200 },
     tables: [props(`${SITE}/breadcrumbs.tsx`, "Breadcrumbs")],
     vue: [props(`${VUE_SITE}/breadcrumbs.vue`, "Props")],
     svelte: [props(`${SVELTE_SITE}/breadcrumbs.svelte`, "Props")],
@@ -419,12 +496,16 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "catalog-filter",
     title: "CatalogFilter",
+    miniature: null,
+    tabsOnly:
+      "Its preview needs a stage of 438 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/catalog-filter.astro`, "Props")],
     variants: [],
   },
   {
     name: "page-info",
     title: "PageInfo",
+    miniature: { width: 320 },
     tables: [
       props(`${SITE}/page-info.tsx`, "PageInfo"),
       fields(`${SITE}/page-info.tsx`, "PageUpdated"),

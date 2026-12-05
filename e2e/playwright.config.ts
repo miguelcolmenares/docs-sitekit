@@ -10,13 +10,17 @@ const NAV_PORT = PORT + 2;
 // The site that the recipes of "Extending your site" are applied to, built by verify-package, is served on the one after that.
 const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
-// The site with the Vue flavor, built by verify-package, is served on the one after that.
-const FLAVOR_PORT = PORT + 5;
-// The site with the Svelte flavor is served on the eighth: #143 uses the sixth and #145 the seventh, on their own branches.
-const SVELTE_FLAVOR_PORT = PORT + 8;
-// The sites made by `init --framework vue` and `init --framework svelte` are on +9 and +10.
-const VUE_PORT = PORT + 9;
-const SVELTE_PORT = PORT + 10;
+// A recipe that adds a framework has a site of its own, built by verify-package (OWN_SITE_RECIPES in scripts/recipes.mjs).
+const VUE_SITE_PORT = PORT + 5;
+const SVELTE_SITE_PORT = PORT + 6;
+// The site that has the Vue and the Svelte recipe together, with a page that has the three frameworks (COMBINATIONS in scripts/recipes.mjs).
+const THREE_PORT = PORT + 7;
+// The site with the Vue flavor, built by verify-package, is served on the one after those.
+const FLAVOR_PORT = PORT + 8;
+const SVELTE_FLAVOR_PORT = PORT + 9;
+// The sites made by `init --framework vue` and `init --framework svelte` are on +10 and +11.
+const VUE_FLAVOR_SITE_PORT = PORT + 10;
+const SVELTE_FLAVOR_SITE_PORT = PORT + 11;
 
 // The specs that read the main site, at `/widget/` on the first port, and nothing else. The site that `init --framework <name>`
 // made from the same repository runs them too, so every flavor is held to the same specs. The others read a site of
@@ -53,12 +57,12 @@ export default defineConfig({
     {
       name: "chromium-vue",
       testMatch: SPECS_OF_EVERY_FLAVOR.map((name) => `${name}.spec.ts`),
-      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${VUE_PORT}` },
+      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${VUE_FLAVOR_SITE_PORT}` },
     },
     {
       name: "chromium-svelte",
       testMatch: SPECS_OF_EVERY_FLAVOR.map((name) => `${name}.spec.ts`),
-      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${SVELTE_PORT}` },
+      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${SVELTE_FLAVOR_SITE_PORT}` },
     },
     {
       name: "header-firefox",
@@ -110,9 +114,9 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `node e2e/serve.mjs --dist e2e/.build/vue-repo/site/dist --base /widget/ --port ${VUE_PORT}`,
+      command: `node e2e/serve.mjs --dist e2e/.build/vue-repo/site/dist --base /widget/ --port ${VUE_FLAVOR_SITE_PORT}`,
       cwd: join(import.meta.dirname, ".."),
-      url: `http://127.0.0.1:${VUE_PORT}/widget/`,
+      url: `http://127.0.0.1:${VUE_FLAVOR_SITE_PORT}/widget/`,
       reuseExistingServer: !process.env.CI,
     },
     {
@@ -122,9 +126,27 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `node e2e/serve.mjs --dist e2e/.build/svelte-repo/site/dist --base /widget/ --port ${SVELTE_PORT}`,
+      command: `node e2e/serve.mjs --dist e2e/.build/svelte-repo/site/dist --base /widget/ --port ${SVELTE_FLAVOR_SITE_PORT}`,
       cwd: join(import.meta.dirname, ".."),
-      url: `http://127.0.0.1:${SVELTE_PORT}/widget/`,
+      url: `http://127.0.0.1:${SVELTE_FLAVOR_SITE_PORT}/widget/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/vue-site-repo/site/dist --base /vue-site/ --port ${VUE_SITE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${VUE_SITE_PORT}/vue-site/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/svelte-site-repo/site/dist --base /svelte-site/ --port ${SVELTE_SITE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${SVELTE_SITE_PORT}/svelte-site/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/three-site-repo/site/dist --base /three-site/ --port ${THREE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${THREE_PORT}/three-site/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

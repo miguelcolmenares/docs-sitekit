@@ -1,0 +1,25 @@
+---
+import type { Document } from "@/domain";
+import { Breadcrumbs } from "@/presentation/components/site/breadcrumbs";
+
+/**
+ * The head of a docs page: the trail, the title and, when the page wrote one in its frontmatter, the description. It is a
+ * component because a page can show it in two places: first in its article, or in a cell of its own
+ * when the page has a `wide` slot (see `doc-page.astro`).
+ */
+interface Props {
+  /** The page. */
+  doc: Document;
+  /** The name of the collection, the second item of the trail. */
+  collectionLabel: string;
+  /** The address of the index of the collection. */
+  collectionHref: string;
+  /** The address of the home page, the first item of the trail. */
+  homeHref: string;
+}
+const { doc, collectionLabel, collectionHref, homeHref } = Astro.props;
+---
+
+<Breadcrumbs items={[{ label: "Home", href: homeHref }, { label: collectionLabel, href: collectionHref }, { label: doc.title }]} />
+<h1 class="mt-6 text-balance text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-semibold tracking-[-0.035em] text-fg-bright">{doc.title}</h1>
+{doc.description && doc.descriptionSource === "frontmatter" && <p class="mt-4 text-lg leading-relaxed text-fg-muted">{doc.description}</p>}

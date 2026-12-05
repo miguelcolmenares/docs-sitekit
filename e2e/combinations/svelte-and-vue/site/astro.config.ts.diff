@@ -1,0 +1,19 @@
+diff --git a/site/astro.config.ts b/site/astro.config.ts
+--- a/site/astro.config.ts
++++ b/site/astro.config.ts
+@@ -1,6 +1,7 @@
+ import react from "@astrojs/react";
+ import sitemap from "@astrojs/sitemap";
+ import svelte from "@astrojs/svelte";
++import vue from "@astrojs/vue";
+ import tailwindcss from "@tailwindcss/vite";
+ import { defineConfig } from "astro/config";
+ import { loadSiteConfig } from "./src/infrastructure/site-config";
+@@ -13,6 +14,6 @@ export default defineConfig({
+   base: site.base,
+   trailingSlash: "always",
+   build: { format: "directory" },
+-  integrations: [react(), svelte(), sitemap(), reportFindings()],
++  integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],
+   vite: { plugins: [tailwindcss()] },
+ });

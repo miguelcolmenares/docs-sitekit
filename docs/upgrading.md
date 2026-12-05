@@ -73,6 +73,43 @@ diff site/src/styles/prose.css site/src/styles/prose.css.sitekit-new
 Your file is never overwritten in this case, so nothing is lost if you leave it for later. The lock keeps the old hash of that file,
 so the next upgrade finds the same conflict until your file is the new version.
 
+## A site with its own packages
+
+A site that adds a framework, such as the two packages of [Use a Vue component](./extend-vue-island.md) or of
+[Use a Svelte component](./extend-svelte-island.md), has edited three files of the kit: `package.json` and `package-lock.json`, which now
+list the packages, and `astro.config.ts`, which has the integration (`vue()` or `svelte()`) and, if you added one, a `resolve.extensions`.
+The upgrade compares them like any other file, and none of the packages, the `.vue` and `.svelte` files or the pages you added is ever
+removed or edited: they are not in the kit's list of files. A site with both frameworks is the same case: the same three files, with both
+packages and both integrations in them.
+
+| What the kit did to the file since your lock | What the report shows                           | What you do                                  |
+| -------------------------------------------- | ----------------------------------------------- | -------------------------------------------- |
+| Nothing                                      | `=` kept, and no `.sitekit-new` file            | Nothing. Your packages and integration stay. |
+| Changed it                                   | `!` to merge, with `file.sitekit-new` beside it | Merge it by hand, as below.                  |
+
+The kit changes `package.json` often, because its dependencies are bumped, so expect the manifest and the lock in the second row at many
+upgrades. Your file is not touched, so the site builds as it did while you decide.
+
+To merge:
+
+1. Compare the manifest with the kit's version and bring the changed ranges into yours. Keep the packages you added.
+
+   ```bash
+   diff site/package.json site/package.json.sitekit-new
+   ```
+
+2. Do the same for `site/astro.config.ts`: keep the `import` and the integration (`vue()`, `svelte()`) in `integrations`, and any
+   `resolve.extensions`, and bring in what the kit changed.
+3. **Do not merge the lock by hand.** Delete `package-lock.json.sitekit-new`, then run `npm install` in `site/`. It writes a lock for the
+   manifest you merged, with your packages and the kit's new ranges. `npm install` comes after the merge of `package.json`, not before.
+4. Delete the other `.sitekit-new` files, run `npm run check` and `npm run build` in `site/`, and run `npx docs-sitekit check`.
+
+Because your two manifests and your `astro.config.ts` will not become the kit's version, the lock keeps their old hashes, and the next
+upgrade lists the three files again and writes new `.sitekit-new` copies, also when the kit changed nothing since your merge. That is
+safe, nothing is lost, and the copies are the ones to delete again. Merging the dependency lists inside the upgrade is not done.
+
+`sitekit check` does not read the `.sitekit-new` files and does not care about the packages of the site.
+
 ## A file the kit renamed
 
 From 0.3.0 every file of the kit has a lowercase kebab-case name: `SiteHeader.astro` is `site-header.astro`, and `buildDocuments.ts` is
@@ -118,6 +155,36 @@ summary {
 }
 ```
 
+## A tile on the cards of an index
+
+An index of a collection with groups draws an icon tile on each card, with the icon of its group, and no badge or `Read` hint. A site that did not edit `collection-index.astro`
+and `item-card.tsx` gets this with `sitekit upgrade`, together with the files they need: `groups.ts`, `document.ts`, `config.ts` and the files of the `icon` component. The new
+prop `icon` of `ItemCard`, and `tiles` of `CardGrid`, are optional, so a call that does not use them draws the card as before. The cards keep their look until the group has an `icon`
+in `sitekit.config.json`, and a group without one shows `file-text`. Add the key to each group to choose:
+
+```json
+{ "name": "Start", "tone": "brand", "icon": "rocket", "items": ["getting-started"] }
+```
+
+A site that edited `collection-index.astro` keeps its file, with the badge and the hint, and gets the new one as `collection-index.astro.sitekit-new`. Merge the `icon`, `brands` and `tiles` props of
+`ItemCard` and `CardGrid` into your file, or leave it as it is. `sitekit add item-card --force` restores the card and brings the icon files.
+
+## The default of the docs menu
+
+The `menu` key of a collection (`"shown"` or `"hidden"`, see [Options: navigation and collections](./options-navigation.md#a-docs-menu-that-starts-hidden)) is optional, and a site that has no key reads it as `"shown"`, so the upgrade does not write one and the site looks as before. Three files carry the setting:
+
+- `site/src/presentation/layouts/doc-page.astro`, which reads the default in the script of the head,
+- `site/src/pages/[collection]/[...slug].astro`, which passes the `menu` of the collection to the layout, and
+- `site/public/docs-page.js`, which saves `"shown"` as well as `"hidden"` when the visitor presses the button.
+
+A site that did not edit them gets the new versions. A site that did has a `.sitekit-new` copy of each: bring over the `menu` prop and the lines of the head script (`doc-page.astro`), the `menu={collection.menu}` line (the route) and the `choiceValue` function (`docs-page.js`). Upgrade before you set `"menu": "hidden"`: the older files do not know the key, and the older schema fails the build on it. A layout of your own in `layouts/collections/` that draws `DocPage` with `{...page}` passes the setting on, and one that lists the props one by one needs `menu={page.menu}`.
+
+## A site that edited `doc-page.astro`
+
+The grid of `doc-page.astro` changed. It has a new named slot, `wide`, for a page whose example needs the room of the right column, and the head (breadcrumbs, title and description) and the foot (the page info, the `after` slot, and `Previous` and `Next`) moved into two new files, `doc-header.astro` and `doc-foot.astro`, in the same folder. The `after` slot of `doc-page.astro` now passes through `doc-foot.astro`. A page that does not give the `wide` slot has the same HTML as before. A detail page, one with `card` in its frontmatter, does not draw the `wide` slot, so its content goes in the default slot.
+
+A site that did not edit `doc-page.astro` gets the new version and the two new files with `sitekit upgrade`. A site that did keeps its file, gets the new files, and finds the kit's version next to it as `doc-page.astro.sitekit-new` to merge. Bring over the new grid and the `wide` slot, and replace the head and the foot with `DocHeader` and `DocFoot`, or leave your file as it is: it still works, and only a page that gives `wide` needs the new grid. A site has no page with `wide` until you write one.
+
 ## The framework of a site
 
 The lock can name the framework a site was made with, in a `flavor` key. A site made by 0.5.0 or an earlier version has no such key, and no key
@@ -127,7 +194,7 @@ back with the version and the hashes only, with no `flavor` added. `sitekit list
 
 A site made with `sitekit init --framework vue` has `"flavor": "vue"` in its lock, and one made with `--framework svelte` has `"flavor": "svelte"`. `upgrade` compares the files that `init` wrote for it: the template without its `.tsx` files, with the files of the framework on top, and the `package.json` and `package-lock.json` of that framework's site. A `.tsx` file is never brought back, a file that the flavor added is added, and one that it dropped is left where it is and listed, as for React. The report says `(vue flavor)` or `(svelte flavor)` in its first line. The four cases above apply as they are.
 
-A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`: they refuse it, because one site cannot be written in two frameworks. To change the framework, run `init --framework` in a new folder and move your content and your changes.
+A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`: they refuse it, because one site cannot be written in two frameworks. To change the framework, run `init --framework` in a new folder and move your content and your changes. This is different from a Vue or Svelte island in a React site, which is your own file next to the kit's React components: see [Use a Vue component](./extend-vue-island.md) and [Use a Svelte component](./extend-svelte-island.md).
 
 ## What it never touches
 
@@ -143,7 +210,7 @@ files of that feature.
 
 `package.json` and `package-lock.json` are compared like any other file, with the name and description your site already has, so the
 name is not a change. If the kit changed the dependencies and you did not edit those files, they are replaced and you run
-`npm install` in the site folder.
+`npm install` in the site folder. If you added packages of your own, see [A site with its own packages](#a-site-with-its-own-packages).
 
 ## After the upgrade
 

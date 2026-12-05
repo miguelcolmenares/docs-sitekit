@@ -103,6 +103,35 @@ describe("parseSiteConfig collections", () => {
     );
   });
 
+  it("has no menu key in a collection that does not set one, which the layout reads as shown", () => {
+    expect(parseSiteConfig(withCollections([collection])).collections[0]!.menu).toBeUndefined();
+  });
+
+  it.each(["shown", "hidden"])("accepts %s as the default of the docs menu", (menu) => {
+    expect(parseSiteConfig(withCollections([{ ...collection, menu }])).collections[0]!.menu).toBe(
+      menu,
+    );
+  });
+
+  it("sets the menu of each collection on its own", () => {
+    const config = parseSiteConfig(
+      withCollections([
+        { ...collection, menu: "hidden" },
+        { id: "examples", label: "Examples", dir: "../examples" },
+      ]),
+    );
+    expect(config.collections.map((entry) => entry.menu)).toEqual(["hidden", undefined]);
+  });
+
+  it("names the key and the two values when the menu is not one of them", () => {
+    expect(() => parseSiteConfig(withCollections([{ ...collection, menu: "closed" }]))).toThrow(
+      /collections\.0\.menu[\s\S]*"shown"[\s\S]*"hidden"/,
+    );
+    expect(() => parseSiteConfig(withCollections([{ ...collection, menu: true }]))).toThrow(
+      /collections\.0\.menu/,
+    );
+  });
+
   it("rejects a group with no items, and a key that is not declared", () => {
     expect(() =>
       parseSiteConfig(withCollections([{ ...collection, groups: [{ name: "x", items: [] }] }])),
@@ -207,6 +236,57 @@ describe("parseSiteConfig stats", () => {
         ],
       }),
     ).toThrow(/color/);
+  });
+});
+
+describe("parseSiteConfig hero.compatibility", () => {
+  const row = {
+    label: "Your own components can be",
+    base: { name: "Astro", icon: "brand:astro" },
+    items: [
+      { name: "React", icon: "brand:react" },
+      { name: "Svelte", icon: "brand:svelte", href: "/docs/extend-svelte-island/" },
+      { name: "Vue" },
+    ],
+  };
+  const withRow = (compatibility: unknown) => ({
+    ...valid,
+    hero: { ...valid.hero, compatibility },
+  });
+
+  it("is off when the key is missing, so a site never claims a framework its author did not name", () => {
+    expect(parseSiteConfig(valid).hero.compatibility).toBeUndefined();
+  });
+
+  it("accepts a label, a base and items with an optional logo and an optional link", () => {
+    expect(parseSiteConfig(withRow(row)).hero.compatibility).toEqual(row);
+  });
+
+  it("does not need a base", () => {
+    const { label, items } = row;
+    expect(parseSiteConfig(withRow({ label, items })).hero.compatibility?.base).toBeUndefined();
+  });
+
+  it("asks for a label and at least one item", () => {
+    expect(() => parseSiteConfig(withRow({ items: row.items }))).toThrow(
+      /hero\.compatibility\.label/,
+    );
+    expect(() => parseSiteConfig(withRow({ label: "x", items: [] }))).toThrow(
+      /hero\.compatibility\.items/,
+    );
+  });
+
+  it("checks the logo of an item like any other icon, and says the closest brand", () => {
+    expect(() =>
+      parseSiteConfig(withRow({ label: "x", items: [{ name: "Vue", icon: "brand:vue" }] })),
+    ).toThrow(/hero\.compatibility\.items\.0\.icon[\s\S]*Unknown brand "vue"/);
+  });
+
+  it("rejects a key that is not declared, in the row or in an item", () => {
+    expect(() => parseSiteConfig(withRow({ ...row, color: "red" }))).toThrow(/color/);
+    expect(() =>
+      parseSiteConfig(withRow({ label: "x", items: [{ name: "Vue", version: "3" }] })),
+    ).toThrow(/version/);
   });
 });
 

@@ -189,7 +189,7 @@
     "item-card": {
       "description": "ItemCard and CardGrid for catalogs.",
       "files": ["src/presentation/components/site/item-card.tsx"],
-      "requires": ["cn", "tone-badge"],
+      "requires": ["cn", "icon", "tone-badge"],
       "example": "src/examples/item-card",
       "flavors": {
         "vue": {
@@ -443,9 +443,9 @@
       "requires": ["button", "icon", "mobile-menu"]
     },
     "hero": {
-      "description": "Badge, headline, lede, command and actions.",
+      "description": "Badge, headline, lede, command, actions and an optional framework row.",
       "files": ["src/presentation/components/site/hero.astro"],
-      "requires": ["button", "command-box", "tone-badge"],
+      "requires": ["button", "command-box", "icon", "tone-badge"],
       "example": "src/examples/hero"
     },
     "cta-band": {

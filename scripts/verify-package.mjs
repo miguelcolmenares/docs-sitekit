@@ -23,7 +23,17 @@ import { createHash } from "node:crypto";
 import { basename, join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { applyFlavorOverReact, flavorNames } from "./flavors.mjs";
-import { applyRecipe } from "./recipes.mjs";
+import {
+  COMBINATIONS,
+  OWN_SITE_RECIPES,
+  applyCombination,
+  applyRecipe,
+  declaredPackages,
+  independenceProblems,
+  installPackages,
+  manifestVerdict,
+  sharedSiteRecipes,
+} from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const WORK = join(ROOT, "e2e", ".build");
@@ -588,13 +598,19 @@ check(
     assert(!workflow.includes("configure-pages"), "it uses configure-pages");
   },
 );
+/** package.json and the lock file of a site, the two as text and as data, and whether it has an .npmrc. */
+const readManifests = (siteFolder) => {
+  const packageJson = readFileSync(join(siteFolder, "package.json"), "utf8");
+  const lock = readFileSync(join(siteFolder, "package-lock.json"), "utf8");
+  return {
+    packageJson: JSON.parse(packageJson),
+    lock: JSON.parse(lock),
+    text: { packageJson, lock, hasNpmrc: existsSync(join(siteFolder, ".npmrc")) },
+  };
+};
 check("the generated site depends on no sitekit package and on no private registry", () => {
-  const manifest =
-    readFileSync(join(SITE, "package.json"), "utf8") +
-    readFileSync(join(SITE, "package-lock.json"), "utf8");
-  assert(!manifest.includes("docs-sitekit"), "the site depends on the CLI");
-  assert(!existsSync(join(SITE, ".npmrc")), "the site has an .npmrc");
-  assert(!/npm\.pkg\.github\.com/.test(manifest), "the lockfile points at a private registry");
+  const problems = independenceProblems(readManifests(SITE).text);
+  assert(problems.length === 0, problems.join("; "));
 });
 check(
   "init copies no flavor: a site without one has no flavors folder, no Vue file and no Svelte file",
@@ -1713,6 +1729,10 @@ withLinks.nav = [
   { label: "Contact", href: "mailto:team@widget.example" },
   { label: "Top", href: "#main" },
 ];
+// The tutorials collection starts without the docs menu in this build (`collections[].menu`), and the others keep it.
+// e2e/specs/docs-menu-default.spec.ts drives both from the cold visit, the saved "shown" and the saved "hidden".
+assert(withLinks.collections[1]?.id === "tutorials", "the second collection is not tutorials");
+withLinks.collections[1].menu = "hidden";
 // A picture of the owner's own, as an address: the page names this address.
 withLinks.site.image = "https://cdn.widget.example/card.png";
 withLinks.footer = {
@@ -1737,6 +1757,24 @@ try {
 } finally {
   writeFileSync(configPath, savedConfig);
 }
+check(
+  "a collection with menu hidden gives its pages the default in the head script, and the others shown",
+  () => {
+    const menuOf = (route) => {
+      const html = readFileSync(join(NAV_SITE, route, "index.html"), "utf8");
+      return /const menu = "(shown|hidden)";/.exec(html)?.[1];
+    };
+    assert(
+      menuOf("tutorials/first-steps") === "hidden",
+      `tutorials: ${menuOf("tutorials/first-steps")}`,
+    );
+    assert(menuOf("docs/guide") === "shown", `docs: ${menuOf("docs/guide")}`);
+    assert(menuOf("changelog") === "shown", `changelog: ${menuOf("changelog")}`);
+    // The index of a collection has no sidebar, so it has no script for one.
+    const index = readFileSync(join(NAV_SITE, "tutorials", "index.html"), "utf8");
+    assert(!/const menu = /.test(index), "the index of a collection carries the menu script");
+  },
+);
 check("a site with site.image links that picture, with a large card", () => {
   const html = readFileSync(join(NAV_SITE, "index.html"), "utf8");
   assert(
@@ -1884,44 +1922,47 @@ const recipeKit = (args, options = {}) =>
 const recipeKitLoose = (args) => capture("node", [CLI, ...args], { cwd: RECIPE_REPO });
 const recipeConfigPath = join(RECIPE_SITE, "sitekit.config.json");
 
-mkdirSync(RECIPE_REPO, { recursive: true });
-run("git", ["init", "-q", "-b", "main"], { cwd: RECIPE_REPO });
-run("git", ["remote", "add", "origin", "https://github.com/demo/recipes.git"], {
-  cwd: RECIPE_REPO,
-});
-write(
-  join(RECIPE_REPO, "package.json"),
-  JSON.stringify({
-    name: "recipes",
-    version: "1.0.0",
-    description: "A project that extends its documentation site.",
-    license: "MIT",
-  }),
-);
-write(
-  join(RECIPE_REPO, "README.md"),
-  "# Recipes\n\nA project that extends its documentation site.\n",
-);
-write(join(RECIPE_REPO, "LICENSE"), "MIT License\n");
-write(
-  join(RECIPE_REPO, "CHANGELOG.md"),
-  "# Changelog\n\n## [1.0.0] - 2026-10-28\n\n### Added\n\n- Everything.\n",
-);
-write(
-  join(RECIPE_REPO, "docs", "getting-started.md"),
-  "# Getting started\n\nInstall the package and use it.\n",
-);
-write(
-  join(RECIPE_REPO, "examples", "basic", "README.md"),
-  "# Basic example\n\nThe smallest example.\n",
-);
+/** A repository with a project in it and no site yet: the same one for every site the recipes are applied to. */
+function writeRecipeProject(repository, name) {
+  mkdirSync(repository, { recursive: true });
+  run("git", ["init", "-q", "-b", "main"], { cwd: repository });
+  run("git", ["remote", "add", "origin", `https://github.com/demo/${name}.git`], {
+    cwd: repository,
+  });
+  write(
+    join(repository, "package.json"),
+    JSON.stringify({
+      name,
+      version: "1.0.0",
+      description: "A project that extends its documentation site.",
+      license: "MIT",
+    }),
+  );
+  write(
+    join(repository, "README.md"),
+    `# ${name[0].toUpperCase()}${name.slice(1)}\n\nA project that extends its documentation site.\n`,
+  );
+  write(join(repository, "LICENSE"), "MIT License\n");
+  write(
+    join(repository, "CHANGELOG.md"),
+    "# Changelog\n\n## [1.0.0] - 2026-10-28\n\n### Added\n\n- Everything.\n",
+  );
+  write(
+    join(repository, "docs", "getting-started.md"),
+    "# Getting started\n\nInstall the package and use it.\n",
+  );
+  write(
+    join(repository, "examples", "basic", "README.md"),
+    "# Basic example\n\nThe smallest example.\n",
+  );
+}
+
+writeRecipeProject(RECIPE_REPO, "recipes");
 recipeKit(["init"]);
 const recipeConfig = JSON.parse(readFileSync(recipeConfigPath, "utf8"));
 recipeConfig.deploy.repositoryVisibility = "public";
 writeFileSync(recipeConfigPath, `${JSON.stringify(recipeConfig, null, 2)}\n`);
-const manifestBefore =
-  readFileSync(join(RECIPE_SITE, "package.json"), "utf8") +
-  readFileSync(join(RECIPE_SITE, "package-lock.json"), "utf8");
+const manifestBefore = readManifests(RECIPE_SITE);
 const commitRecipes = (message) => {
   gitIn(RECIPE_REPO, ["add", "-A"]);
   gitIn(RECIPE_REPO, ["commit", "-q", "-m", message], "2026-10-28T12:00:00Z");
@@ -1979,12 +2020,68 @@ for (const name of [
 ]) {
   applyRecipe(name, RECIPE_REPO);
 }
-check("recipes: they add no dependency to the site", () => {
-  const manifestAfter =
-    readFileSync(join(RECIPE_SITE, "package.json"), "utf8") +
-    readFileSync(join(RECIPE_SITE, "package-lock.json"), "utf8");
-  assert(manifestAfter === manifestBefore, "package.json or package-lock.json changed");
-});
+check(
+  "recipes: they add no package to the site, except the ones they declare from the closed list",
+  () => {
+    const declared = Object.assign(
+      {},
+      ...sharedSiteRecipes().map((name) => declaredPackages(name)),
+    );
+    const verdict = manifestVerdict(manifestBefore, readManifests(RECIPE_SITE), declared);
+    assert(verdict.ok, verdict.problems.join("\n"));
+  },
+);
+check(
+  "recipes: the site with every recipe applied depends on no sitekit package and on no private registry",
+  () => {
+    const problems = independenceProblems(readManifests(RECIPE_SITE).text);
+    assert(problems.length === 0, problems.join("; "));
+  },
+);
+check(
+  "recipes: a recipe that declares a package of the closed list gets it from the public registry, and one outside it is refused",
+  () => {
+    // A throwaway site that has only the manifests of the one `init` made, and two recipes of its own.
+    const PACKAGES_REPO = join(WORK, "packages-recipe");
+    const TEST_RECIPES = join(PACKAGES_REPO, "recipes");
+    const TEST_SITE = join(PACKAGES_REPO, "site");
+    mkdirSync(TEST_SITE, { recursive: true });
+    for (const file of ["package.json", "package-lock.json"]) {
+      write(join(TEST_SITE, file), readFileSync(join(SITE, file), "utf8"));
+    }
+    const declare = (recipe, dependencies) =>
+      write(join(TEST_RECIPES, recipe, "packages.json"), JSON.stringify({ dependencies }));
+    declare("with-vue", { vue: "^3.5.24" });
+    declare("with-left-pad", { "left-pad": "^1.3.0" });
+    const before = readManifests(TEST_SITE);
+    // The lock file is enough here: `npm ci` installs the packages for the build of the real recipes.
+    const install = (folder, packages) => installPackages(folder, packages, { lockOnly: true });
+
+    let message = "";
+    try {
+      applyRecipe("with-left-pad", PACKAGES_REPO, { recipesDir: TEST_RECIPES, install });
+    } catch (error) {
+      message = error.message;
+    }
+    assert(/"left-pad" is not in the closed list/.test(message), `got: ${message}`);
+    assert(
+      manifestVerdict(before, readManifests(TEST_SITE)).ok,
+      "a refused recipe changed the manifests",
+    );
+
+    applyRecipe("with-vue", PACKAGES_REPO, { recipesDir: TEST_RECIPES, install });
+    const after = readManifests(TEST_SITE);
+    const verdict = manifestVerdict(before, after, declaredPackages("with-vue", TEST_RECIPES));
+    assert(verdict.ok, verdict.problems.join("\n"));
+    assert(after.packageJson.dependencies.vue, "vue is not in dependencies");
+    assert(
+      !manifestVerdict(before, after).ok,
+      "the verdict accepted a package that the recipe did not declare",
+    );
+    const problems = independenceProblems(after.text);
+    assert(problems.length === 0, problems.join("; "));
+  },
+);
 check("recipes: the merged config is the one of the site, with the keys the recipes add", () => {
   const merged = JSON.parse(readFileSync(recipeConfigPath, "utf8"));
   assert(
@@ -2109,7 +2206,323 @@ check(
     assert(previewPage.includes('sandbox="allow-scripts"'), "preview sandbox changed");
   },
 );
-console.log("5f/6 The Vue flavor: the components of the site in Vue, in a site made by init");
+console.log("5e/6 Recipes that add a framework: each one on a site of its own");
+// A recipe that adds a framework changes `integrations` in astro.config.ts, so it is not applied to the site above (see
+// OWN_SITE_RECIPES in recipes.mjs). Each one gets a repository of its own, which a Playwright server serves
+// (e2e/playwright.config.ts) and the group `recipe <name>` of e2e/specs/recipes.spec.ts drives.
+// For each one: the repository it is built in, what its page has in the HTML, the sign of the framework's runtime in a file of
+// the build (the home page must load no such file). Each one also runs the upgrade checks of #133 and #145.
+const OWN_SITES = {
+  "vue-island": {
+    repository: "vue-site",
+    framework: "Vue",
+    extension: ".vue",
+    integration: "vue()",
+    count: /data-vue-count[^>]*>Count: 3</,
+    island: /component-url="[^"]*vue-counter\.[^"]*\.js"/,
+    isRuntime: (file) => /vue|runtime-core/i.test(file),
+  },
+  "svelte-island": {
+    repository: "svelte-site",
+    framework: "Svelte",
+    extension: ".svelte",
+    integration: "svelte()",
+    count: /data-svelte-count[^>]*>Count: 3</,
+    island: /component-url="[^"]*svelte-counter\.[^"]*\.js"/,
+    // The runtime chunk is called `client.<hash>.js`, like the one of React, so its text tells it apart.
+    isRuntime: (file, text) => text.includes("svelte.dev/e/hydration_mismatch"),
+  },
+};
+/**
+ * The upgrade checks of #133 and #145 on a site that added frameworks: `name` labels the checks, `declared` is { package: range }
+ * of what the recipes added, `integrations` the calls in `astro.config.ts` (`vue()`), and `before` the manifests of the site as
+ * `init` made it. `kit` runs the CLI in the repository.
+ */
+function upgradeChecks(name, { repository, siteFolder, kit, before, declared, integrations }) {
+  // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
+  // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
+  const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
+  const repositoryText = () =>
+    Object.fromEntries(
+      listFiles(repository)
+        .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
+        .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
+    );
+  const beforeUpgrade = repositoryText();
+  check(
+    `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
+    () => {
+      const out = kit(["upgrade", "--dry-run"]);
+      assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
+      assert(!out.includes(".sitekit-new"), `got: ${out}`);
+      assert(
+        JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
+        "a dry run changed the repository",
+      );
+    },
+  );
+  check(
+    `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
+    () => {
+      // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
+      const lockFile = join(siteFolder, ".sitekit.json");
+      const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+      for (const path of KIT_FILES_EDITED) {
+        lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
+      }
+      writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+      const out = kit(["upgrade", "--apply"]);
+      assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
+      assert(
+        /run `npm install` in site\//.test(out),
+        "the report does not say that npm install comes next",
+      );
+      const after = repositoryText();
+      for (const path of KIT_FILES_EDITED) {
+        assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
+        assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
+        // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
+        const theirs = after[`site/${path}.sitekit-new`];
+        for (const added of Object.keys(declared)) {
+          assert(
+            !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
+            `${path}.sitekit-new has ${added}, so it is not the kit's`,
+          );
+        }
+      }
+      for (const [path, text] of Object.entries(beforeUpgrade)) {
+        if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
+      }
+      const verdict = manifestVerdict(before, readManifests(siteFolder), declared);
+      assert(verdict.ok, verdict.problems.join("\n"));
+      for (const integration of integrations) {
+        assert(
+          after["site/astro.config.ts"].includes(integration),
+          `${integration} is gone from astro.config.ts`,
+        );
+      }
+    },
+  );
+}
+
+check(
+  "framework recipes: each one has a site here, and every site here is a recipe that has one",
+  () => {
+    assert(
+      JSON.stringify(Object.keys(OWN_SITES).sort()) ===
+        JSON.stringify([...OWN_SITE_RECIPES].sort()),
+      `OWN_SITES has ${Object.keys(OWN_SITES)}, OWN_SITE_RECIPES has ${OWN_SITE_RECIPES}`,
+    );
+  },
+);
+for (const [name, own] of Object.entries(OWN_SITES)) {
+  const repositoryName = own.repository;
+  const repository = join(WORK, `${repositoryName}-repo`);
+  const siteFolder = join(repository, "site");
+  const ownKit = (args) => run("node", [CLI, ...args], { cwd: repository });
+  writeRecipeProject(repository, repositoryName);
+  ownKit(["init"]);
+  const ownConfigPath = join(siteFolder, "sitekit.config.json");
+  const ownConfig = JSON.parse(readFileSync(ownConfigPath, "utf8"));
+  ownConfig.deploy.repositoryVisibility = "public";
+  writeFileSync(ownConfigPath, `${JSON.stringify(ownConfig, null, 2)}\n`);
+  const ownBefore = readManifests(siteFolder);
+  gitIn(repository, ["add", "-A"]);
+  gitIn(repository, ["commit", "-q", "-m", "A site made by init"], "2026-10-28T12:00:00Z");
+
+  applyRecipe(name, repository);
+  check(`${name}: the packages it declares are the only change to the manifests`, () => {
+    const declared = declaredPackages(name);
+    assert(Object.keys(declared).length > 0, "the recipe declares no package");
+    const verdict = manifestVerdict(ownBefore, readManifests(siteFolder), declared);
+    assert(verdict.ok, verdict.problems.join("\n"));
+  });
+  check(`${name}: the site depends on no sitekit package and on no private registry`, () => {
+    const problems = independenceProblems(readManifests(siteFolder).text);
+    assert(problems.length === 0, problems.join("; "));
+  });
+  upgradeChecks(name, {
+    repository,
+    siteFolder,
+    kit: ownKit,
+    before: ownBefore,
+    declared: declaredPackages(name),
+    integrations: [own.integration],
+  });
+  check(`${name}: sitekit check passes`, () => {
+    assert(/Safe to publish/.test(ownKit(["check"])), "not safe");
+  });
+
+  runLoud("npm", ["ci", "--no-audit", "--no-fund"], { cwd: siteFolder });
+  check(
+    `${name}: npm run check (astro check) accepts the ${own.extension} import and finds no error`,
+    () => {
+      const result = capture("npm", ["run", "check"], {
+        cwd: siteFolder,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
+      assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
+    },
+  );
+  runLoud("npm", ["run", "build"], {
+    cwd: siteFolder,
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+  });
+  check(`${name}: the site builds, and the page has the island rendered on the server`, () => {
+    const page = join(siteFolder, "dist", name, "index.html");
+    assert(existsSync(page), `missing ${name}/index.html`);
+    const html = readFileSync(page, "utf8");
+    assert(own.count.test(html), "the island is not in the HTML");
+    assert(html.includes("named slot of the island"), "the slot is not in the HTML");
+    assert(own.island.test(html), `no ${own.framework} island on the page`);
+    assert(/component-export="CommandBox"/.test(html), "no React island on the page");
+  });
+  check(`${name}: a page with no ${own.framework} island carries no ${own.framework} file`, () => {
+    const dist = join(siteFolder, "dist");
+    const text = (file) => readFileSync(join(dist, file), "utf8");
+    const home = text("index.html");
+    const files = [...home.matchAll(/_astro\/[^"'\s)]+\.js/g)].map((match) => match[0]);
+    assert(files.length > 0, "the home page has no script to look at");
+    assert(
+      files.every((file) => !own.isRuntime(file, text(file))),
+      `the home page loads a ${own.framework} file: ${files}`,
+    );
+    // The same test finds the runtime in the build, so the empty list above means something.
+    const built = listFiles(join(dist, "_astro"))
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => file.slice(dist.length + 1));
+    assert(
+      built.some((file) => own.isRuntime(file, text(file))),
+      `no file of the build is recognised as the ${own.framework} runtime`,
+    );
+  });
+  check(`${name}: check --dist passes on the build`, () => {
+    assert(/Safe to publish/.test(ownKit(["check", "--dist", "site/dist"])), "check --dist failed");
+  });
+}
+
+console.log("5e/6 One site with React, Vue and Svelte: the combination of the two recipes");
+// The two recipes of the sites above, applied to one site (`applyCombination`, see COMBINATIONS in recipes.mjs): the guides keep
+// a diff of `astro.config.ts` against the file of the kit, so the second one is replaced by the diff in e2e/combinations/. The
+// page `three-frameworks` has one island of each framework. e2e/specs/recipes.spec.ts (group `three frameworks`) drives the site.
+const COMBINATION = "svelte-and-vue";
+const THREE_RECIPES = COMBINATIONS[COMBINATION] ?? [];
+const threeName = "three-site";
+const threeRepository = join(WORK, `${threeName}-repo`);
+const threeFolder = join(threeRepository, "site");
+const threeKit = (args) => run("node", [CLI, ...args], { cwd: threeRepository });
+// The sign of each runtime in a file of the build: a chunk is called `client.<hash>.js` for React and for Svelte, so the name tells nothing.
+const RUNTIME_SIGNS = {
+  React: "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
+  Vue: "__VUE_SSR_SETTERS__",
+  Svelte: "svelte.dev/e/hydration_mismatch",
+};
+check(
+  "the combinations: there is one, and each recipe of it is a recipe that has a site here",
+  () => {
+    assert(JSON.stringify(Object.keys(COMBINATIONS)) === JSON.stringify([COMBINATION]), "changed");
+    assert(THREE_RECIPES.length > 1, `${COMBINATION} has ${THREE_RECIPES}`);
+    for (const recipe of THREE_RECIPES) assert(recipe in OWN_SITES, `${recipe} has no site here`);
+  },
+);
+writeRecipeProject(threeRepository, threeName);
+threeKit(["init"]);
+const threeConfigPath = join(threeFolder, "sitekit.config.json");
+const threeConfig = JSON.parse(readFileSync(threeConfigPath, "utf8"));
+threeConfig.deploy.repositoryVisibility = "public";
+writeFileSync(threeConfigPath, `${JSON.stringify(threeConfig, null, 2)}\n`);
+const threeBefore = readManifests(threeFolder);
+gitIn(threeRepository, ["add", "-A"]);
+gitIn(threeRepository, ["commit", "-q", "-m", "A site made by init"], "2026-10-28T12:00:00Z");
+
+applyCombination(COMBINATION, threeRepository);
+const threeDeclared = Object.assign({}, ...THREE_RECIPES.map((recipe) => declaredPackages(recipe)));
+check(`${COMBINATION}: the packages of both recipes are the only change to the manifests`, () => {
+  assert(Object.keys(threeDeclared).length === 4, `declared: ${Object.keys(threeDeclared)}`);
+  const verdict = manifestVerdict(threeBefore, readManifests(threeFolder), threeDeclared);
+  assert(verdict.ok, verdict.problems.join("\n"));
+});
+check(`${COMBINATION}: the site depends on no sitekit package and on no private registry`, () => {
+  const problems = independenceProblems(readManifests(threeFolder).text);
+  assert(problems.length === 0, problems.join("; "));
+});
+check(`${COMBINATION}: astro.config.ts has the three integrations once each`, () => {
+  const config = readFileSync(join(threeFolder, "astro.config.ts"), "utf8");
+  assert(
+    config.includes("integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],"),
+    "the line of integrations is not the one of the three",
+  );
+  assert((config.match(/integrations:/g) ?? []).length === 1, "more than one line of integrations");
+});
+upgradeChecks(COMBINATION, {
+  repository: threeRepository,
+  siteFolder: threeFolder,
+  kit: threeKit,
+  before: threeBefore,
+  declared: threeDeclared,
+  integrations: THREE_RECIPES.map((recipe) => OWN_SITES[recipe].integration),
+});
+check(`${COMBINATION}: sitekit check passes`, () => {
+  assert(/Safe to publish/.test(threeKit(["check"])), "not safe");
+});
+runLoud("npm", ["ci", "--no-audit", "--no-fund"], { cwd: threeFolder });
+check(`${COMBINATION}: npm run check (astro check) finds no error`, () => {
+  const result = capture("npm", ["run", "check"], {
+    cwd: threeFolder,
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+  });
+  assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
+  assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: threeFolder,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+const threeDist = join(threeFolder, "dist");
+const threePage = (route) => readFileSync(join(threeDist, route, "index.html"), "utf8");
+const threeScript = (file) => readFileSync(join(threeDist, file), "utf8");
+check(`${COMBINATION}: the page has an island of each framework, rendered on the server`, () => {
+  const html = threePage("three-frameworks");
+  for (const recipe of THREE_RECIPES) {
+    const own = OWN_SITES[recipe];
+    assert(own.count.test(html), `the ${own.framework} island is not in the HTML`);
+    assert(own.island.test(html), `no ${own.framework} island on the page`);
+  }
+  assert(/component-export="CommandBox"/.test(html), "no React island on the page");
+});
+check(
+  `${COMBINATION}: a page with no island references no file of any of the three runtimes`,
+  () => {
+    const html = threePage("docs/getting-started");
+    assert(!html.includes("<astro-island "), "the page has an island");
+    const files = [...html.matchAll(/_astro\/[^"'\s)]+\.js/g)].map((match) => match[0]);
+    for (const file of files) {
+      for (const [framework, sign] of Object.entries(RUNTIME_SIGNS)) {
+        assert(!threeScript(file).includes(sign), `the page loads a ${framework} file: ${file}`);
+      }
+    }
+  },
+);
+check(`${COMBINATION}: each of the three runtimes is in the build, in a file of its own`, () => {
+  const built = listFiles(join(threeDist, "_astro")).filter((file) => file.endsWith(".js"));
+  for (const [framework, sign] of Object.entries(RUNTIME_SIGNS)) {
+    const holders = built.filter((file) => readFileSync(file, "utf8").includes(sign));
+    assert(holders.length > 0, `no file of the build is recognised as the ${framework} runtime`);
+    for (const [other, otherSign] of Object.entries(RUNTIME_SIGNS)) {
+      if (other === framework) continue;
+      assert(
+        holders.every((file) => !readFileSync(file, "utf8").includes(otherSign)),
+        `a file has the runtimes of ${framework} and ${other}`,
+      );
+    }
+  }
+});
+check(`${COMBINATION}: check --dist passes on the build`, () => {
+  assert(/Safe to publish/.test(threeKit(["check", "--dist", "site/dist"])), "check --dist failed");
+});
+
+console.log("5h/6 The Vue flavor: the components of the site in Vue, in a site made by init");
 // This site has React and the flavor, so a page can show a component of each and a spec can compare them. The flavor is
 // applied over the site that `init` made: its components over the site's, its packages added, then `npm install` writes
 // the lockfile. The site a person gets, with no React in it, is the one of section 4b. The page of the first fixture shows the Vue badge and the React badge side by
@@ -2150,10 +2563,10 @@ const flavorApplied = applyFlavorOverReact(
   FLAVOR_SITE,
   join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
 );
-applyRecipe("vue-tone-badge", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("vue-islands", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("vue-batch-a", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("vue-batch-b", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("vue-tone-badge", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-islands", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-batch-a", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-batch-b", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: FLAVOR_SITE });
 check(
   "flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
@@ -2342,7 +2755,7 @@ check(
   },
 );
 
-console.log("5g/6 The Svelte flavor: the components of the site in Svelte, in a site made by init");
+console.log("5i/6 The Svelte flavor: the components of the site in Svelte, in a site made by init");
 // This site has React and the flavor, so a page can show a component of each and a spec can compare them. The flavor is
 // applied over the site that `init` made: its components over the site's, its packages added, then `npm install` writes
 // the lockfile. The site a person gets, with no React, is the one of section 4b. The page of the first fixture shows the Svelte badge and the React badge side by
@@ -2385,10 +2798,10 @@ const svelteApplied = applyFlavorOverReact(
   SVELTE_SITE,
   join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
 );
-applyRecipe("svelte-tone-badge", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("svelte-islands", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("svelte-batch-a", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
-applyRecipe("svelte-batch-b", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("svelte-tone-badge", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-islands", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-batch-a", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-batch-b", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: SVELTE_SITE });
 check(
   "svelte flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runCli } from "../../presentation";
 import { loadSiteConfig } from "../../../template/src/infrastructure";
 import { callModule } from "../support/esm";
@@ -18,6 +19,7 @@ const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE_ROOT = join(ROOT, "template");
 const RECIPES = join(ROOT, "scripts", "recipes.mjs");
 const RECIPE_DOCS = join(ROOT, "scripts", "build-recipe-docs.mjs");
+const RECIPES_DIR = join(ROOT, "e2e", "recipes");
 
 jest.setTimeout(60_000);
 
@@ -46,6 +48,8 @@ const git = (cwd: string, ...args: string[]) =>
 
 const apply = (name: string, repository: string) =>
   callModule<string[]>(RECIPES, "applyRecipe", name, repository);
+/** The recipes that share one site. The ones that have a site of their own are applied by the tests that name them. */
+const sharedRecipes = () => callModule<string[]>(RECIPES, "sharedSiteRecipes");
 
 let repo: string;
 let site: string;
@@ -104,7 +108,7 @@ afterEach(() => rmSync(repo, { recursive: true, force: true }));
 describe("every recipe applied to a site made by init", () => {
   it("leaves a config that the closed schema accepts, with the keys the recipes add", () => {
     const before = manifests();
-    for (const name of callModule<string[]>(RECIPES, "recipeNames")) apply(name, repo);
+    for (const name of sharedRecipes()) apply(name, repo);
     const config = loadSiteConfig(site);
     expect(config.collections.map((collection) => collection.id)).toEqual([
       "docs",
@@ -114,12 +118,12 @@ describe("every recipe applied to a site made by init", () => {
     expect(config.stats).toHaveLength(3);
     expect(config.features.at(-1)?.icon).toBe("brand:custom/compass");
     expect(config.anonymize.denyPatterns).toEqual(["ACME-\\d{4}"]);
-    // No recipe adds a package.
+    // None of the recipes that share the site declares a package, so none adds one.
     expect(manifests()).toBe(before);
   });
 
   it("passes sitekit check", () => {
-    for (const name of callModule<string[]>(RECIPES, "recipeNames")) apply(name, repo);
+    for (const name of sharedRecipes()) apply(name, repo);
     const result = sitekit("check");
     expect(result.err).toBe("");
     expect(result.out).toMatch(/Safe to publish/);
@@ -139,6 +143,455 @@ describe("every recipe applied to a site made by init", () => {
     expect(() => apply("component", repo)).toThrow(
       /Recipe "component": site\/src\/presentation\/components\/site\/stat-row\.tsx\.diff does not apply/,
     );
+  });
+});
+
+describe("a recipe that declares packages", () => {
+  const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+  const manifestsOf = () => ({
+    packageJson: readJson(join(site, "package.json")),
+    lock: readJson(join(site, "package-lock.json")),
+  });
+  const verdict = (before: object, after: object, declared: object) =>
+    callModule<{ ok: boolean; problems: string[] }>(
+      RECIPES,
+      "manifestVerdict",
+      before,
+      after,
+      declared,
+    );
+  let recipes: string;
+  const recipe = (name: string, files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) write(join(recipes, name, path), text);
+  };
+
+  /**
+   * Apply a recipe from the temporary folder with an installer that edits the two files as npm does and writes down how
+   * it was called, so the network is not needed. Returns what applyRecipe returned, or the message it threw.
+   * `skipDiffs` is passed to applyRecipe, and `combination` applies the combination of that name with applyCombination instead.
+   */
+  const applyFrom = (
+    name: string,
+    recipesDir = recipes,
+    { skipDiffs = [], combination = false }: { skipDiffs?: string[]; combination?: boolean } = {},
+  ) => {
+    const script = [
+      `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";`,
+      `import { join } from "node:path";`,
+      `const module = await import(${JSON.stringify(pathToFileURL(RECIPES).href)});`,
+      `const [name, repository, recipesDir, log, skipDiffs, combination] = JSON.parse(process.argv[1]);`,
+      `const install = (folder, packages) => {`,
+      `  appendFileSync(log, JSON.stringify({ folder, packages }) + "\\n");`,
+      `  const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));`,
+      `  const lock = JSON.parse(readFileSync(join(folder, "package-lock.json"), "utf8"));`,
+      `  for (const [pkg, range] of Object.entries(packages)) {`,
+      `    const version = range.replace(/^[^0-9]*/, "");`,
+      `    manifest.dependencies[pkg] = "^" + version;`,
+      `    lock.packages["node_modules/" + pkg] = { version, resolved: "https://registry.npmjs.org/" + pkg + ".tgz" };`,
+      `  }`,
+      `  writeFileSync(join(folder, "package.json"), JSON.stringify(manifest, null, 2));`,
+      `  writeFileSync(join(folder, "package-lock.json"), JSON.stringify(lock, null, 2));`,
+      `};`,
+      `try {`,
+      `  const written = combination`,
+      `    ? module.applyCombination(name, repository, { install })`,
+      `    : module.applyRecipe(name, repository, { recipesDir, install, skipDiffs });`,
+      `  process.stdout.write(JSON.stringify({ written }));`,
+      `} catch (error) {`,
+      `  process.stdout.write(JSON.stringify({ error: error.message }));`,
+      `}`,
+    ].join("\n");
+    const output = execFileSync(
+      "node",
+      [
+        "--input-type=module",
+        "-e",
+        script,
+        JSON.stringify([
+          name,
+          repo,
+          recipesDir,
+          join(recipes, "install.log"),
+          skipDiffs,
+          combination,
+        ]),
+      ],
+      { encoding: "utf8" },
+    );
+    return JSON.parse(output) as { written?: string[]; error?: string };
+  };
+  const installs = () =>
+    existsSync(join(recipes, "install.log"))
+      ? readFileSync(join(recipes, "install.log"), "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+      : [];
+
+  beforeEach(() => {
+    recipes = join(repo, "test-recipes");
+  });
+
+  it("gets its package: packages.json is not copied, the files are, and npm runs in the site for the packages", () => {
+    recipe("with-vue", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }),
+      "site/src/pages/hello.astro": "<p>Hello</p>\n",
+    });
+    const before = manifestsOf();
+    const result = applyFrom("with-vue");
+    expect(result).toEqual({ written: ["site/src/pages/hello.astro"] });
+    expect(existsSync(join(repo, "packages.json"))).toBe(false);
+    expect(existsSync(join(site, "packages.json"))).toBe(false);
+    expect(readFileSync(join(site, "src", "pages", "hello.astro"), "utf8")).toBe("<p>Hello</p>\n");
+    expect(installs()).toEqual([{ folder: site, packages: { vue: "^3.5.24" } }]);
+    expect(verdict(before, manifestsOf(), { vue: "^3.5.24" })).toEqual({ ok: true, problems: [] });
+  });
+
+  it("is a change that the check refuses when the recipe did not declare it", () => {
+    recipe("with-vue", { "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }) });
+    const before = manifestsOf();
+    applyFrom("with-vue");
+    const refused = verdict(before, manifestsOf(), {});
+    expect(refused.ok).toBe(false);
+    expect(refused.problems).toEqual([
+      'package.json: "vue" was added, and the recipe does not declare it.',
+    ]);
+  });
+
+  it("stops on a package outside the list, names it, and writes and installs nothing", () => {
+    recipe("with-left-pad", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24", "left-pad": "^1.3.0" } }),
+      "site/src/pages/hello.astro": "<p>Hello</p>\n",
+    });
+    const before = manifests();
+    const { error, written } = applyFrom("with-left-pad");
+    expect(written).toBeUndefined();
+    expect(error).toMatch(/^Recipe "with-left-pad": "left-pad" is not in the closed list/);
+    expect(error).not.toContain('"vue" is not');
+    expect(existsSync(join(site, "src", "pages", "hello.astro"))).toBe(false);
+    expect(installs()).toEqual([]);
+    expect(manifests()).toBe(before);
+  });
+
+  it("stops on a range that was not tested and on a file that is not JSON, naming the recipe", () => {
+    recipe("latest", { "packages.json": JSON.stringify({ dependencies: { vue: "latest" } }) });
+    expect(applyFrom("latest").error).toMatch(/^Recipe "latest": "vue" needs a version range/);
+    recipe("broken", { "packages.json": "{ dependencies: " });
+    expect(applyFrom("broken").error).toMatch(/^Recipe "broken": packages\.json is not valid JSON/);
+    expect(installs()).toEqual([]);
+  });
+
+  it("is told apart from a recipe with no packages.json, which never runs npm and leaves the manifests as they were", () => {
+    recipe("plain", { "site/src/pages/plain.astro": "<p>Plain</p>\n" });
+    const before = manifests();
+    expect(applyFrom("plain")).toEqual({ written: ["site/src/pages/plain.astro"] });
+    expect(installs()).toEqual([]);
+    expect(manifests()).toBe(before);
+  });
+
+  it("is not how the recipes that share a site work: none of them declares a package", () => {
+    for (const name of sharedRecipes()) {
+      expect(callModule<object>(RECIPES, "declaredPackages", name)).toEqual({});
+      expect(
+        callModule<Array<{ kind: string }>>(RECIPES, "recipeFiles", name).some(
+          (file) => file.kind === "packages",
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("lists packages.json among the files of the recipe, as kind packages, so a page can show it", () => {
+    recipe("with-vue", {
+      "packages.json": JSON.stringify({ dependencies: { vue: "^3.5.24" } }),
+      "site/a.txt": "a",
+    });
+    const files = callModule<Array<{ path: string; kind: string }>>(
+      RECIPES,
+      "recipeFiles",
+      "with-vue",
+      recipes,
+    );
+    expect(files.map(({ path, kind }) => [path, kind])).toEqual([
+      ["packages.json", "packages"],
+      ["site/a.txt", "file"],
+    ]);
+    expect(callModule<object>(RECIPES, "declaredPackages", "with-vue", recipes)).toEqual({
+      vue: "^3.5.24",
+    });
+  });
+
+  describe("the recipe vue-island, on a site of its own", () => {
+    const PAGE = "site/src/pages/vue-island.astro";
+    const ISLAND = "site/src/presentation/tools/vue-counter.vue";
+    const CONFIG = "site/astro.config.ts";
+    // The installer writes its log in the folder of the test recipes, which a recipe of the repository does not create.
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    it("writes the page, the island and the integration, installs its two packages, and the site passes check", () => {
+      const before = manifestsOf();
+      expect(applyFrom("vue-island", RECIPES_DIR)).toEqual({ written: [CONFIG, PAGE, ISLAND] });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import vue from "@astrojs/vue";');
+      expect(config).toContain("integrations: [react(), vue(), sitemap(), reportFindings()],");
+      expect(installs()).toEqual([
+        { folder: site, packages: { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" } },
+      ]);
+      expect(verdict(before, manifestsOf(), { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" })).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const result = sitekit("check");
+      expect(result.err).toBe("");
+      expect(result.out).toMatch(/Safe to publish/);
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), svelte(), ",
+        ),
+      );
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(/^Recipe "vue-island": site\/astro\.config\.ts\.diff does not apply/);
+      expect(existsSync(join(repo, PAGE))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("imports the island with its extension, and every other import of the page and of the island is a file of the site", () => {
+      applyFrom("vue-island", RECIPES_DIR);
+      const page = readFileSync(join(repo, PAGE), "utf8");
+      expect(page).toContain('from "@/presentation/tools/vue-counter.vue"');
+      expect(page).not.toMatch(/from "[^"]*vue-counter"/);
+      for (const [, target] of page.matchAll(/from "@\/([^"]+)"/g)) {
+        const base = join(site, "src", target!);
+        const found = ["", ".ts", ".tsx", ".astro", "/index.ts"].some((ending) => {
+          try {
+            return readFileSync(`${base}${ending}`) !== undefined;
+          } catch {
+            return false;
+          }
+        });
+        expect([target, found]).toEqual([target, true]);
+      }
+    });
+
+    it("draws the island with the classes of the tokens only, and gives its button a 44 px target", () => {
+      applyFrom("vue-island", RECIPES_DIR);
+      const island = readFileSync(join(repo, ISLAND), "utf8");
+      expect(island).not.toMatch(/<style|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsl|shadow|style="/);
+      expect(island).toContain("min-h-11");
+      expect(island).toContain("min-w-11");
+      expect(island).toContain('<slot name="note" />');
+    });
+  });
+
+  describe("the recipe svelte-island, on a site of its own", () => {
+    const PAGE = "site/src/pages/svelte-island.astro";
+    const ISLAND = "site/src/presentation/tools/svelte-counter.svelte";
+    const CONFIG = "site/astro.config.ts";
+    // The installer writes its log in the folder of the test recipes, which a recipe of the repository does not create.
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    it("writes the page, the island and the integration, installs its two packages, and the site passes check", () => {
+      const before = manifestsOf();
+      expect(applyFrom("svelte-island", RECIPES_DIR)).toEqual({ written: [CONFIG, PAGE, ISLAND] });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import svelte from "@astrojs/svelte";');
+      expect(config).toContain("integrations: [react(), svelte(), sitemap(), reportFindings()],");
+      expect(installs()).toEqual([
+        { folder: site, packages: { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" } },
+      ]);
+      expect(
+        verdict(before, manifestsOf(), { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" }),
+      ).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const result = sitekit("check");
+      expect(result.err).toBe("");
+      expect(result.out).toMatch(/Safe to publish/);
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), vue(), ",
+        ),
+      );
+      const { error, written } = applyFrom("svelte-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(
+        /^Recipe "svelte-island": site\/astro\.config\.ts\.diff does not apply/,
+      );
+      expect(existsSync(join(repo, PAGE))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("imports the island with its extension, and every other import of the page and of the island is a file of the site", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const page = readFileSync(join(repo, PAGE), "utf8");
+      expect(page).toContain('from "@/presentation/tools/svelte-counter.svelte"');
+      expect(page).not.toMatch(/from "[^"]*svelte-counter"/);
+      for (const [, target] of page.matchAll(/from "@\/([^"]+)"/g)) {
+        const base = join(site, "src", target!);
+        const found = ["", ".ts", ".tsx", ".astro", "/index.ts"].some((ending) => {
+          try {
+            return readFileSync(`${base}${ending}`) !== undefined;
+          } catch {
+            return false;
+          }
+        });
+        expect([target, found]).toEqual([target, true]);
+      }
+    });
+
+    it("draws the island with the classes of the tokens only, and gives its button a 44 px target", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const island = readFileSync(join(repo, ISLAND), "utf8");
+      expect(island).not.toMatch(/<style|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsl|shadow|style="/);
+      expect(island).toContain("min-h-11");
+      expect(island).toContain("min-w-11");
+      // Svelte 5: props and state are runes, and the slots are snippets. `<slot>` is the Svelte 4 syntax, deprecated in 5.
+      expect(island).toContain("$props()");
+      expect(island).toContain("$state(");
+      expect(island).toContain("{@render note?.()}");
+      expect(island).toContain("{@render children?.()}");
+      expect(island).not.toContain("<slot");
+    });
+  });
+  describe("the combination svelte-and-vue, the three frameworks on one site", () => {
+    const CONFIG = "site/astro.config.ts";
+    const SVELTE_PACKAGES = { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" };
+    const VUE_PACKAGES = { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" };
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    /** The file of the kit with the diff of one recipe applied, as a reader of that guide has it. */
+    const withRecipeDiff = (name: string) => {
+      const folder = mkdtempSync(join(tmpdir(), "sitekit-diff-"));
+      try {
+        write(join(folder, CONFIG), readFileSync(join(TEMPLATE_ROOT, "astro.config.ts"), "utf8"));
+        git(folder, "init", "-q", "-b", "main");
+        git(folder, "apply", join(RECIPES_DIR, name, "site", "astro.config.ts.diff"));
+        return readFileSync(join(folder, CONFIG), "utf8");
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    };
+
+    it("writes both recipes and the page, installs the packages of both, and the site passes check", () => {
+      const before = manifestsOf();
+      const result = applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      expect(result.written).toEqual([
+        CONFIG,
+        "site/src/pages/svelte-island.astro",
+        "site/src/presentation/tools/svelte-counter.svelte",
+        "site/src/pages/vue-island.astro",
+        "site/src/presentation/tools/vue-counter.vue",
+        CONFIG,
+        "site/src/pages/three-frameworks.astro",
+      ]);
+      expect(installs()).toEqual([
+        { folder: site, packages: SVELTE_PACKAGES },
+        { folder: site, packages: VUE_PACKAGES },
+      ]);
+      expect(verdict(before, manifestsOf(), { ...SVELTE_PACKAGES, ...VUE_PACKAGES })).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const page = readFileSync(join(repo, "site/src/pages/three-frameworks.astro"), "utf8");
+      expect(page).toContain('from "@/presentation/tools/svelte-counter.svelte"');
+      expect(page).toContain('from "@/presentation/tools/vue-counter.vue"');
+      expect(page).toContain('<CommandBox command="npx docs-sitekit check" client:load />');
+      const check = sitekit("check");
+      expect(check.err).toBe("");
+      expect(check.out).toMatch(/Safe to publish/);
+    });
+
+    it("leaves one config with the three integrations, in the order of the kit's line", () => {
+      applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import react from "@astrojs/react";');
+      expect(config).toContain('import svelte from "@astrojs/svelte";');
+      expect(config).toContain('import vue from "@astrojs/vue";');
+      expect(config).toContain(
+        "integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],",
+      );
+      expect(config.match(/integrations:/g)).toHaveLength(1);
+    });
+
+    it("adds to the kit's file what each recipe adds, and nothing else: the config is the two guides put together", () => {
+      applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      const combined = readFileSync(join(repo, CONFIG), "utf8");
+      // Take the Vue lines out and it is the file of the Svelte guide. Take the Svelte lines out and it is the file of the Vue guide.
+      expect(combined.replace('import vue from "@astrojs/vue";\n', "").replace("vue(), ", "")).toBe(
+        withRecipeDiff("svelte-island"),
+      );
+      expect(
+        combined.replace('import svelte from "@astrojs/svelte";\n', "").replace("svelte(), ", ""),
+      ).toBe(withRecipeDiff("vue-island"));
+    });
+
+    it("applies the diff of the second recipe to the file of the kit, and not to the file the first one left", () => {
+      // This is why the combination exists: the guide of Vue is a diff against the kit, and it fails after the guide of Svelte.
+      applyFrom("svelte-island", RECIPES_DIR);
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(/^Recipe "vue-island": site\/astro\.config\.ts\.diff does not apply/);
+    });
+
+    it("skips only the diff it is told to skip, and the rest of the recipe is written", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const result = applyFrom("vue-island", RECIPES_DIR, {
+        skipDiffs: ["site/astro.config.ts.diff"],
+      });
+      expect(result.written).toEqual([
+        "site/src/pages/vue-island.astro",
+        "site/src/presentation/tools/vue-counter.vue",
+      ]);
+      expect(readFileSync(join(repo, CONFIG), "utf8")).not.toContain("vue()");
+    });
+
+    it("refuses to skip a file that is not a diff of the recipe, names its diffs, and writes nothing", () => {
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR, {
+        skipDiffs: ["site/src/pages/vue-island.astro"],
+      });
+      expect(written).toBeUndefined();
+      expect(error).toBe(
+        'Recipe "vue-island": there is no diff "site/src/pages/vue-island.astro" to skip. Its diffs are: site/astro.config.ts.diff.',
+      );
+      expect(existsSync(join(repo, "site/src/pages/vue-island.astro"))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("says which combinations there are when the name is not one", () => {
+      const { error } = applyFrom("svelte-and-react", RECIPES_DIR, { combination: true });
+      expect(error).toBe(
+        'There is no combination "svelte-and-react". The combinations are: svelte-and-vue.',
+      );
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), x(), ",
+        ),
+      );
+      const { error, written } = applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      expect(written).toBeUndefined();
+      expect(error).toMatch(
+        /^Recipe "svelte-island": site\/astro\.config\.ts\.diff does not apply/,
+      );
+    });
   });
 });
 
@@ -348,6 +801,29 @@ describe("the pages of the guides", () => {
     const failed = build(copy);
     expect(failed.status).toBe(1);
     expect(failed.stderr).toMatch(/Recipe "collection" has no file notes\/nope\.md\. It has: /);
+  });
+
+  it("print the install command from packages.json, repair it when it was edited, and fail for a recipe with no packages", () => {
+    const page = join(copy, "extend-vue-island.md");
+    const command = "npm install @astrojs/vue@^7.1.6 vue@^3.5.47";
+    expect(readFileSync(page, "utf8")).toContain(`\`\`\`bash\ncd site\n${command}\n\`\`\``);
+
+    writeFileSync(page, readFileSync(page, "utf8").replace(command, "npm install vue@latest"));
+    const stale = build(copy, "--check");
+    expect(stale.status).toBe(1);
+    expect(stale.stderr).toContain("docs/extend-vue-island.md is out of date");
+    expect(build(copy).status).toBe(0);
+    expect(readFileSync(page, "utf8")).toContain(command);
+    expect(readFileSync(page, "utf8")).not.toContain("vue@latest");
+    expect(build(copy, "--check").status).toBe(0);
+
+    write(
+      join(copy, "no-packages.md"),
+      "<!-- recipe-install: collection -->\n<!-- /recipe-install -->\n",
+    );
+    const failed = build(copy);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain('Recipe "collection" declares no packages');
   });
 
   it("show a diff with the name of the file it changes, not of the diff", () => {

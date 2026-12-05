@@ -39,7 +39,7 @@ SOFTWARE.
 
 ### Brand logos
 
-The logos in `template/src/domain/brands/brand-data.ts` are path data from [Simple Icons](https://simpleicons.org) 16.37.0, a collection released under CC0 1.0. They are copied into the module at build time, so a generated site loads nothing from any host.
+The logos in `template/src/domain/brands/brand-data.ts` are path data from [Simple Icons](https://simpleicons.org) 16.39.0, a collection released under CC0 1.0. They are copied into the module at build time, so a generated site loads nothing from any host.
 
 The marks belong to their owners. Their use here is to name the product or service, and does not suggest endorsement by or affiliation with those owners. The collection's [disclaimer](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) asks users to check each brand's guidelines before use; the module keeps the `guidelines` and `source` links where Simple Icons has them.
 
@@ -52,7 +52,9 @@ The marks belong to their owners. Their use here is to name the product or servi
 | Next.js      | CC0-1.0 |
 | Node.js      | CC0-1.0 |
 | npm          | CC0-1.0 |
+| OpenVSX      | CC0-1.0 |
 | React        | CC0-1.0 |
+| Svelte       | CC0-1.0 |
 | Tailwind CSS | CC0-1.0 |
 | TypeScript   | CC0-1.0 |
 | Vercel       | CC0-1.0 |

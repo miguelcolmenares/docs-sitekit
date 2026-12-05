@@ -74,6 +74,44 @@ describe("the template that `init` copies", () => {
     expect(paths).toContain("src/pages/[collection]/[...slug].astro");
   });
 
+  it("carries no derivation of related components, only the empty slot of the layout every site uses", () => {
+    const carried = files.map((file) => file.path);
+    expect(carried.filter((path) => path.endsWith("related.ts"))).toEqual([]);
+    const withDerivation = carried.filter(
+      (path) =>
+        /\.(astro|tsx?)$/.test(path) &&
+        readFileSync(join(TEMPLATE, path), "utf8").includes("relatedComponents"),
+    );
+    expect(withDerivation).toEqual([]);
+    const foot = readFileSync(
+      join(TEMPLATE, "src", "presentation", "layouts", "doc-foot.astro"),
+      "utf8",
+    );
+    expect(foot).toContain('<slot name="after" />');
+  });
+
+  it("carries no Anatomy rules: the block is drawn by the layout of the components collection only", () => {
+    expect(paths.filter((path) => path.endsWith("anatomy.ts"))).toEqual([]);
+    const withRules = paths.filter(
+      (path) =>
+        /\.(astro|tsx?)$/.test(path) &&
+        readFileSync(join(TEMPLATE, path), "utf8").includes("splitAnatomy"),
+    );
+    expect(withRules).toEqual([]);
+  });
+
+  it("carries the generic index that takes miniatures, without the layout of the components index or any import of the examples", () => {
+    expect(paths).toContain("src/presentation/layouts/collection-index.astro");
+    expect(paths.filter((path) => path.includes("layouts/collections/indexes"))).toEqual([]);
+    const index = files.find(
+      (file) => file.path === "src/presentation/layouts/collection-index.astro",
+    )!;
+    expect(index.content).toContain("previews");
+    for (const file of files.filter((candidate) => candidate.path.endsWith(".astro"))) {
+      expect(`${file.path}: ${file.content.includes("@/examples")}`).toBe(`${file.path}: false`);
+    }
+  });
+
   it("is restored by `add` without the examples, though the registry points at them", () => {
     const registry = packagedTemplate(TEMPLATE).registry();
     expect(registry.components["stat-row"]?.example).toBe("src/examples/stat-row");

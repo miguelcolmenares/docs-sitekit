@@ -53,6 +53,23 @@ const feature = z.strictObject({
   text: z.string().min(1).describe("The text of the card."),
 });
 
+/** One framework of the compatibility row: a name, a logo, and optionally the page about it. */
+const compatibilityItem = z.strictObject({
+  name: z.string().min(1).describe("The name shown in the row, such as `Vue`."),
+  icon: iconName
+    .optional()
+    .describe(
+      "The logo before the name: `brand:<slug>` for a logo that ships, `brand:custom/<name>` for your own, or a lucide icon. Without it the row shows the name alone.",
+    ),
+  href: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Where the name links to: a path of the site such as `/docs/extend-vue-island/`, which gets the site base, or a full URL. Without it the name is plain text.",
+    ),
+});
+
 const stat = z.strictObject({
   value: z.string().min(1).describe("The number or short value, shown as the large text."),
   label: z.string().min(1).describe("What the value counts."),
@@ -80,6 +97,11 @@ const tone = z.enum(["neutral", "brand", "success", "warn"]);
 const group = z.strictObject({
   name: z.string().min(1).describe("The heading of the group."),
   tone: tone.default("neutral").describe("The tone of the badge on the cards of the group."),
+  icon: iconName
+    .optional()
+    .describe(
+      "The icon of the tile on the cards of the group: a lucide icon, `brand:<slug>` for a logo that ships, or `brand:custom/<name>` for your own logo in the `brands` folder. Without it the cards of the group show `file-text`.",
+    ),
   /** Slugs of the pages in the group, in the order they appear. */
   items: z
     .array(z.string().min(1))
@@ -127,6 +149,19 @@ const collection = z.strictObject({
     .default([])
     .describe(
       "Headings that sort the pages of the collection. When there is any group, every page must be in one.",
+    ),
+  /**
+   * Whether the docs menu of this collection is open for a visitor who has not chosen. Optional, and a missing key
+   * is "shown": the layout reads it so, which keeps a config written before the key unchanged.
+   */
+  menu: z
+    .enum(["shown", "hidden"])
+    .optional()
+    // Documentation only: the layout reads a missing key as "shown", so the schema adds no value to the parsed
+    // config, and the reference shows the behaviour default in its Default column.
+    .meta({ default: "shown" })
+    .describe(
+      "Whether the docs menu on the left of a page of this collection is `shown` (when the key is missing) or `hidden` for a visitor who has not chosen yet. A choice the visitor made with the button wins, on every page of the site. Without JavaScript the menu is always shown.",
     ),
 });
 
@@ -214,6 +249,24 @@ export const siteConfigSchema = z
         lede: z.string().min(1).describe("The text under the headline."),
         primary: link.describe("The main action of the hero."),
         secondary: link.optional().describe("A second, quieter action."),
+        compatibility: z
+          .strictObject({
+            label: z
+              .string()
+              .min(1)
+              .describe("The sentence before the names, such as `Your own components can be`."),
+            items: z
+              .array(compatibilityItem)
+              .min(1)
+              .describe("The frameworks the label talks about, in the order shown."),
+            base: compatibilityItem
+              .optional()
+              .describe("The framework the site is built on. It is shown first, after `Built on`."),
+          })
+          .optional()
+          .describe(
+            "A row of framework names, with a logo where there is one, at the bottom of the hero. Without the key, there is no row: a site says it works with a framework only when its author writes it here.",
+          ),
       })
       .describe("The top of the home page."),
     features: z

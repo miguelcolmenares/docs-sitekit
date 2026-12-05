@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
@@ -51,6 +52,13 @@ describe("the curated brands", () => {
     ])
       expect(slugs).toContain(slug);
     for (const brand of BRANDS) expect(brand.license).toMatch(/\S/);
+  });
+
+  it("have the Svelte logo, and not the Vue one, whose licence the kit cannot ship", () => {
+    const slugs = BRANDS.map((brand) => brand.slug);
+    expect(slugs).toContain("svelte");
+    expect(BRANDS.find((brand) => brand.slug === "svelte")?.license).toBe("CC0-1.0");
+    expect(slugs).not.toContain("vuedotjs");
   });
 
   it("are sorted by slug, and every path is plain path data", () => {
@@ -155,6 +163,25 @@ describe("the icon in the config", () => {
     expect(configIcons(config)).toEqual(["brand:npm", "brand:custom/store"]);
   });
 
+  it("lists the icons of the groups after the footer links", () => {
+    const config = parseSiteConfig({
+      ...withIcon("brand:npm"),
+      footer: { links: [{ label: "Store", href: "https://example.com", icon: "brand:github" }] },
+      collections: [
+        {
+          id: "docs",
+          label: "Docs",
+          dir: "../docs",
+          groups: [
+            { name: "Start", icon: "brand:custom/mark", items: ["a"] },
+            { name: "Plain", items: ["b"] },
+          ],
+        },
+      ],
+    });
+    expect(configIcons(config)).toEqual(["brand:npm", "brand:github", "brand:custom/mark"]);
+  });
+
   it("has a message for every shape, none of them empty", () => {
     expect(iconProblem("brand:github")).toBeUndefined();
     expect(iconProblem("brand:custom/ok")).toBeUndefined();
@@ -208,6 +235,17 @@ describe("Icon with a brand", () => {
     expect(html).toContain('fill="currentColor"');
     expect(html).toContain(`d="${findBrand("github")!.path}"`);
     expect(html).toContain('viewBox="0 0 24 24"');
+  });
+
+  it("draws Open VSX, which Simple Icons added in 16.39.0, and lists it in the notices", () => {
+    const html = render({ name: "brand:openvsx" });
+    expect(html).toMatch(/^<svg\b/);
+    expect(html).toContain(`d="${findBrand("openvsx")!.path}"`);
+    const notices = readFileSync(
+      join(__dirname, "..", "..", "..", "THIRD_PARTY_NOTICES.md"),
+      "utf8",
+    );
+    expect(notices).toMatch(/^\| OpenVSX +\| CC0-1\.0 \|$/m);
   });
 
   it("is hidden from assistive technology when the text next to it names the brand", () => {
@@ -318,5 +356,46 @@ describe("parseCustomSvg", () => {
   ])("refuses %s, and names the file", (_name, source, message) => {
     expect(() => parseCustomSvg(source, "brands/acme.svg")).toThrow(message);
     expect(() => parseCustomSvg(source, "brands/acme.svg")).toThrow(/^brands\/acme\.svg: /);
+  });
+});
+
+describe("the icon of a group", () => {
+  const withGroupIcon = (icon: string) =>
+    parseSiteConfig({
+      ...valid,
+      collections: [
+        {
+          id: "docs",
+          label: "Docs",
+          dir: "../docs",
+          groups: [{ name: "Start", icon, items: ["a"] }],
+        },
+      ],
+    });
+
+  it.each(["rocket", "brand:github", "brand:custom/mark"])("accepts %s", (icon) => {
+    expect(withGroupIcon(icon).collections[0]?.groups[0]?.icon).toBe(icon);
+  });
+
+  it("is optional", () => {
+    const config = parseSiteConfig({
+      ...valid,
+      collections: [
+        { id: "docs", label: "Docs", dir: "../docs", groups: [{ name: "S", items: ["a"] }] },
+      ],
+    });
+    expect(config.collections[0]?.groups[0]?.icon).toBeUndefined();
+  });
+
+  it("fails an unknown brand with the path of the key and the closest brands, as a footer icon does", () => {
+    expect(() => withGroupIcon("brand:nextjs")).toThrow(
+      /collections\.0\.groups\.0\.icon: Unknown brand "nextjs"\. Did you mean brand:nextdotjs/,
+    );
+  });
+
+  it("fails a value that is no icon name", () => {
+    expect(() => withGroupIcon("Not An Icon")).toThrow(
+      /collections\.0\.groups\.0\.icon.*is not an icon name/,
+    );
   });
 });

@@ -187,13 +187,9 @@ describe.each(["vue", "svelte"] as const)("applyFlavorOverReact, the %s flavor",
 
   it("takes a fixture of the e2e that applies on top of it: a diff of ItemCard and a page", () => {
     apply();
-    const written = callModule<string[]>(
-      RECIPES,
-      "applyRecipe",
-      `${flavor}-tone-badge`,
-      repo,
-      FIXTURES,
-    );
+    const written = callModule<string[]>(RECIPES, "applyRecipe", `${flavor}-tone-badge`, repo, {
+      recipesDir: FIXTURES,
+    });
     expect(written.sort()).toEqual(["item-card", "site/src/pages/flavor-tone-badge.astro"]);
     expect(
       readFileSync(join(site, "src/presentation/components/site/item-card.tsx"), "utf8"),
@@ -203,13 +199,9 @@ describe.each(["vue", "svelte"] as const)("applyFlavorOverReact, the %s flavor",
 
   it("takes the fixture of batch A too: the React files that import Icon name the React file, and a page shows both", () => {
     apply();
-    const written = callModule<string[]>(
-      RECIPES,
-      "applyRecipe",
-      `${flavor}-batch-a`,
-      repo,
-      FIXTURES,
-    );
+    const written = callModule<string[]>(RECIPES, "applyRecipe", `${flavor}-batch-a`, repo, {
+      recipesDir: FIXTURES,
+    });
     expect(written.sort()).toEqual([
       "react-files-that-import-icon",
       "site/src/pages/flavor-batch-a.astro",
@@ -224,13 +216,9 @@ describe.each(["vue", "svelte"] as const)("applyFlavorOverReact, the %s flavor",
 
   it("takes the fixture of batch B too: breadcrumbs.tsx names the React primitive, and a page shows both", () => {
     apply();
-    const written = callModule<string[]>(
-      RECIPES,
-      "applyRecipe",
-      `${flavor}-batch-b`,
-      repo,
-      FIXTURES,
-    );
+    const written = callModule<string[]>(RECIPES, "applyRecipe", `${flavor}-batch-b`, repo, {
+      recipesDir: FIXTURES,
+    });
     expect(written.sort()).toEqual([
       "react-files-that-import-breadcrumb",
       "site/src/pages/flavor-batch-b.astro",
