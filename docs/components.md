@@ -4,7 +4,7 @@ order: 2
 
 # Components
 
-The design system is a set of React components, written in the shadcn style and rendered at build time. Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md).
+The design system is a set of React components, written in the shadcn style and rendered at build time. Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md). Your own components can be Vue or Svelte: see [Use a Vue component](./extend-vue-island.md) and [Use a Svelte component](./extend-svelte-island.md). The components of the kit stay React.
 
 This page is the index of the Components section. Each component below has a page with a live preview that you can show in the other theme, the code that produced it, the command that adds it, a table of its props, each of its variants and its accessibility notes. The preview and the code come from the same file, so they cannot drift apart, and the table is generated from the TypeScript types and the TSDoc of the component.
 

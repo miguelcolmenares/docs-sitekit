@@ -2,7 +2,13 @@
 
 Add a Svelte 5 component to a page of your site, next to a React one. Both are rendered on the server, and each one loads its script on its own.
 
-Astro runs components of other frameworks as islands. The components of the kit stay React. This guide adds Svelte for a page of your own: the integration `@astrojs/svelte` and its runtime `svelte`, one line in `site/astro.config.ts`, a `.svelte` file and an Astro page that uses it. A page pays for Svelte only if it has a Svelte island, and the other pages request no Svelte file.
+Astro runs components of other frameworks as islands. The components of the kit stay React. This guide adds Svelte for a page of your own, and you get:
+
+- the integration `@astrojs/svelte` and its runtime `svelte`, as two packages in `site/`,
+- one line in `site/astro.config.ts`,
+- a `.svelte` file written for Svelte 5, with a prop, a named slot and the default slot, and an Astro page that uses it,
+- a page that is readable without JavaScript, because the island is rendered on the server,
+- a Svelte runtime that only the pages with a Svelte island load.
 
 ## The packages
 
@@ -21,10 +27,16 @@ Install the two packages in `site/`. These are the versions the guide was tested
 <!-- /recipe-file -->
 <!-- prettier-ignore-end -->
 
+<!-- prettier-ignore-start -->
+<!-- recipe-install: svelte-island -->
 ```bash
 cd site
 npm install @astrojs/svelte@^9.1.6 svelte@^5.60.2
 ```
+<!-- /recipe-install -->
+<!-- prettier-ignore-end -->
+
+The command above is written from `packages.json` by `npm run build:docs`, so the page cannot name other packages than the ones the test installed.
 
 ## The integration
 
@@ -145,9 +157,48 @@ import SvelteCounter from "@/presentation/tools/svelte-counter.svelte";
 
 To reach the page from the header, add it to `nav`. A `nav` replaces the default menu, so write every link you want. See [the header menu](./options-navigation.md#the-header-menu).
 
+## What an island receives
+
+The island sees only what the page gives it. These rules are from the Astro documentation, [Framework components](https://docs.astro.build/en/guides/framework-components/), read on 2026-12-05, and the recipe above uses the first two:
+
+- **Props are serialized.** The props of a hydrated component are written into the HTML and read again in the browser, so pass text, numbers, booleans, lists and plain objects. Astro says that a function can be used only while the component is rendered on the server, and that it cannot pass functions to a hydrated component. A site of the kit is rendered when you build it, so a function cannot reach the browser.
+- **Content comes as slots.** The page writes `<span slot="note">` and the text after it, and the Svelte file draws them. In Svelte 5 a slot is a snippet: the default slot arrives as the prop `children`, a named slot `note` arrives as the prop `note`, and the component draws each one with `{@render children?.()}` or `{@render note?.()}`. The slots are in the HTML the server sends, and the test checks them with JavaScript off.
+- **A Svelte file cannot import an `.astro` component.** To put an Astro component inside an island, pass it as a slot from the page.
+- **Only an `.astro` file can use components of several frameworks.** That is why the page is an `.astro` file, and why the directives below are written there.
+
+The Astro page names the Svelte way of writing a slot as the `<slot />` element, with a `name` attribute for a named one, and it says nothing about snippets. The recipe tests the snippets with `@astrojs/svelte` 9.1.6 and `svelte` 5.60.2, and the guide uses them because Svelte 5 deprecates `<slot>`: it still works, and a component that uses runes gets a deprecation warning for it.
+
+## When the island loads
+
+A directive on the island says when it is hydrated. There are five, and a page may use a different one for each island:
+
+| Directive        | The island is hydrated                                                      |
+| ---------------- | --------------------------------------------------------------------------- |
+| `client:load`    | as soon as the page loads                                                   |
+| `client:idle`    | when the browser has finished loading and is idle                           |
+| `client:visible` | when it comes into view                                                     |
+| `client:media`   | when a media query matches, such as `client:media="(max-width: 50em)"`      |
+| `client:only`    | in the browser only, with the name of the framework, `client:only="svelte"` |
+
+The recipe tests `client:visible` for the Svelte island and `client:load` for the React one. The other three are Astro's, and nothing in this repository drives them. Pick `client:only` last: the server renders nothing for that island, so the page reads without the island when JavaScript is off.
+
+## What it costs
+
+A page pays for Svelte only if it has a Svelte island. The home page of the guide's site has no Svelte file in its HTML, and a test checks that it requests none.
+
+On the page that has the island, Svelte adds about 15 KB. These sizes are the gzip (level 6) of the files in `dist/_astro/` after `astro build` of the guide's site, measured on 2026-12-05 with `@astrojs/svelte` 9.1.6, `svelte` 5.60.2 and `astro` 7.4.12, on a site made by `init` with the recipe applied and its packages installed from the public registry:
+
+| File                          | What it is                    | Compressed |
+| ----------------------------- | ----------------------------- | ---------- |
+| `client.*` (the shared chunk) | the Svelte runtime            | 13,838 B   |
+| `client.*` (the renderer)     | the Astro renderer for Svelte | 567 B      |
+| `svelte-counter.*`            | the island                    | 719 B      |
+
+That is 15,124 B. For comparison, the Astro renderer for React, which the `CommandBox` on the same page already loads, is 65,867 B, and the Vue guide measures 30,664 B for Vue the same way. The sizes move with each release, and a real component is bigger than this one. Two files have a name that starts with `client.`: the renderer is the one that `renderer-url` names, and the runtime is the chunk that the renderer and the island both import. To measure your own build, run `gzip -6 -c dist/_astro/<file> | wc -c` on each file that the `astro-island` of the page names in `component-url` and `renderer-url`, and on the files they import.
+
 ## `npm run check`
 
-`npm run check` (`astro check`) accepts the import of a `.svelte` file that has its extension. With `@astrojs/svelte` 9.1.6 it does not check the props you pass, and it does not read inside the `.svelte` file, so a prop of the wrong type or a type error in its `<script>` is not reported.
+`npm run check` (`astro check`) accepts the import of a `.svelte` file that has its extension. With `@astrojs/svelte` 9.1.6 it does not type the props of the island: a prop of the wrong type, or one the component does not declare, is not reported, and `astro check` finishes with 0 errors. It does not read inside the `.svelte` file either, so a type error in its `<script>` is not reported there. This is unlike the Vue island, where the props are checked.
 
 ## After an upgrade
 
@@ -162,6 +213,13 @@ integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],
 ```
 
 [Use a Vue component](./extend-vue-island.md) has the Vue side.
+
+## Where this stops
+
+- The components of the kit are React. This guide does not change them, and a Svelte island cannot use them. It can sit next to them on a page. A Svelte flavor of the components is planned, and it does not exist yet.
+- State shared between a Svelte island and another island is not covered: the Astro page does not cover it and no test here drives it.
+- `npm run check` does not type the props of a Svelte island and does not read inside a `.svelte` file. Checking them would need `svelte-check`, which the recipe does not install.
+- Each framework you add brings its runtime to the pages that use it. Add one only when a page needs it.
 
 ## How it is tested
 
