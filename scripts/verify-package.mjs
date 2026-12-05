@@ -6,6 +6,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -19,9 +20,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
-import { applyFlavor } from "./flavors.mjs";
+import { applyFlavorOverReact, flavorNames } from "./flavors.mjs";
 import { applyRecipe } from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -34,14 +35,18 @@ const PACKAGE = "docs-sitekit";
 const failures = [];
 let passed = 0;
 
+// Run one check and report it. Returns whether it passed, so a step that needs the one before it can skip itself
+// without hiding the other flavors: each flavor is its own list of checks.
 function check(name, fn) {
   try {
     fn();
     passed += 1;
     console.log(`  ok    ${name}`);
+    return true;
   } catch (error) {
     failures.push(name);
     console.log(`  FAIL  ${name}\n        ${String(error.message).split("\n").join("\n        ")}`);
+    return false;
   }
 }
 
@@ -159,10 +164,15 @@ check("tarball has no example and no layout that only the project site uses", ()
   assert(bad.length === 0, `unexpected files: ${bad.slice(0, 5).join(", ")}`);
   assert(packedPaths.includes("template/registry.json"), "the registry is missing");
 });
-check("tarball carries the Vue flavor: its files, its config and the name of its packages", () => {
+check("tarball carries the Vue flavor: its manifest and lock, its config and its files", () => {
   for (const required of [
     "template/flavors/vue/flavor.json",
+    "template/flavors/vue/package.json",
+    "template/flavors/vue/package-lock.json",
+    "template/flavors/vue/tsconfig.json",
     "template/flavors/vue/astro.config.ts",
+    "template/flavors/vue/src/infrastructure/callout-icons.ts",
+    "template/flavors/vue/src/presentation/layouts/doc-page.astro",
     "template/flavors/vue/src/presentation/components/site/tone-badge.vue",
     "template/flavors/vue/src/presentation/components/site/tone-badge.ts",
     "template/flavors/vue/src/presentation/components/site/site-footer.vue",
@@ -180,23 +190,27 @@ check("tarball has no node_modules, build output, dev config or tests", () => {
   );
   assert(bad.length === 0, `unexpected files: ${bad.slice(0, 5).join(", ")}`);
 });
-check("every package in both lockfiles comes from the public npm registry", () => {
-  for (const lockfile of [
-    join(ROOT, "package-lock.json"),
-    join(ROOT, "template", "package-lock.json"),
-  ]) {
-    const { packages } = JSON.parse(readFileSync(lockfile, "utf8"));
-    const elsewhere = Object.entries(packages)
-      .filter(
-        ([name, entry]) =>
-          name !== "" &&
-          entry.resolved &&
-          !entry.resolved.startsWith("https://registry.npmjs.org/"),
-      )
-      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
-    assert(elsewhere.length === 0, `${lockfile}: ${elsewhere.slice(0, 3).join(", ")}`);
-  }
-});
+check(
+  "every package in every lockfile, the flavors' included, comes from the public npm registry",
+  () => {
+    for (const lockfile of [
+      join(ROOT, "package-lock.json"),
+      join(ROOT, "template", "package-lock.json"),
+      ...flavorNames().map((name) => join(ROOT, "template", "flavors", name, "package-lock.json")),
+    ]) {
+      const { packages } = JSON.parse(readFileSync(lockfile, "utf8"));
+      const elsewhere = Object.entries(packages)
+        .filter(
+          ([name, entry]) =>
+            name !== "" &&
+            entry.resolved &&
+            !entry.resolved.startsWith("https://registry.npmjs.org/"),
+        )
+        .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+      assert(elsewhere.length === 0, `${lockfile}: ${elsewhere.slice(0, 3).join(", ")}`);
+    }
+  },
+);
 
 console.log("2/6 Install the tarball and run the CLI");
 write(join(TOOLS, "package.json"), JSON.stringify({ name: "tools", private: true }));
@@ -825,6 +839,220 @@ check("a site without site.image names no picture, and keeps the small card", ()
   );
 });
 const read = (path) => readFileSync(join(dist, path), "utf8");
+
+console.log("4b/6 The same site made with each flavor: sitekit init --framework <name>");
+// Each flavor gets a copy of the repository above, history and docs included, and its own `init`. Then the files that are the
+// owner's own in the site above (its config, its brand logo, its page of ReferenceTable) are copied over, so the browser specs
+// see the same content in the React site and in the site of each flavor, and the HTML of the two can be compared page by page.
+// A site is its own list of checks: a flavor that fails does not hide another, and a step that needs the one before it skips.
+const PACKED_TEMPLATE = join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template");
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+const siteLock = JSON.parse(readFileSync(join(SITE, ".sitekit.json"), "utf8"));
+const IGNORED = /^(node_modules|dist|\.astro)\//;
+const ownFiles = listFiles(SITE)
+  .map((file) => relative(SITE, file))
+  .filter(
+    (path) =>
+      !IGNORED.test(path) &&
+      !(path in siteLock.files) &&
+      ![".sitekit.json", ".gitignore"].includes(path),
+  );
+// What the packages of React are called in a manifest, which no site of a flavor may list.
+const REACT_PACKAGES = ["react", "react-dom", "radix-ui", "@astrojs/react", "lucide-react"];
+// A tag with its attributes in a fixed form. The two renderers write the same attributes in another order (Astro puts a
+// spread first, Vue last), write an empty one as `hidden=""` or as `hidden`, and name one in any case (React writes
+// `dateTime`, Vue `datetime`, and a browser reads one). The attributes are sorted, their names are lowercase, and an
+// empty value is written as no value.
+const normalizeTag = (_tag, name, attributes, close) => {
+  const list = [...attributes.matchAll(/([^\s="'<>/]+)(?:="([^"]*)")?/g)]
+    .map(([, key, value]) => (value ? `${key.toLowerCase()}="${value}"` : key.toLowerCase()))
+    .sort();
+  return `<${name}${list.map((item) => ` ${item}`).join("")}${close}>`;
+};
+// The HTML of a page without what changes from one build to the next: the hash of a file, the id of an island, the
+// scripts, the comments, the order and case of attributes and the whitespace between tags. What is left is what a
+// visitor and a crawler read.
+const normalizeHtml = (html) =>
+  html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "<script/>")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\.[A-Za-z0-9_-]{8}\.(css|js)\b/g, ".H.$1")
+    .replace(/(uid|prefix)="[^"]*"/g, '$1=""')
+    .replace(/ astro-cid-[a-z0-9]+/g, "")
+    .replace(/<([a-zA-Z][\w-]*)((?:\s+[^\s="'<>/]+(?:="[^"]*")?)*)\s*(\/?)>/g, normalizeTag)
+    .replace(/\s+/g, " ")
+    .replace(/> /g, ">")
+    .replace(/ </g, "<");
+const htmlPages = (folder) =>
+  listFiles(folder)
+    .map((file) => relative(folder, file))
+    .filter((path) => !path.startsWith("_astro/"))
+    .sort();
+check(
+  "the site of the React flavor is the one the specs always ran against: the files it started from are unchanged",
+  () => {
+    const changed = Object.entries(siteLock.files).filter(
+      ([path, hash]) => sha(readFileSync(join(SITE, path), "utf8")) !== hash,
+    );
+    assert(
+      changed.length === 0,
+      `the site was edited before its copy: ${changed.map(([p]) => p).join(", ")}`,
+    );
+  },
+);
+for (const name of flavorNames(PACKED_TEMPLATE)) {
+  const repo = join(WORK, `${name}-repo`);
+  const flavorSite = join(repo, "site");
+  const label = `flavor ${name}`;
+  const kit = (args) => capture("node", [CLI, ...args], { cwd: repo });
+  cpSync(REPO, repo, { recursive: true, filter: (source) => source !== SITE });
+  const made = check(
+    `${label}: init --framework ${name} writes a site with its own files and none of React`,
+    () => {
+      const result = kit(["init", "--framework", name]);
+      assert(result.status === 0, `init exited with ${result.status}\n${result.stderr}`);
+      const files = listFiles(flavorSite).map((file) => relative(flavorSite, file));
+      assert(!existsSync(join(flavorSite, "flavors")), "the site has a flavors folder");
+      assert(!files.includes("flavor.json"), "flavor.json was copied");
+      assert(!files.includes("components.json"), "components.json of shadcn was copied");
+      const react = files.filter((file) => /\.tsx$/.test(file));
+      assert(react.length === 0, `React files in the site: ${react.slice(0, 3).join(", ")}`);
+      const lock = JSON.parse(readFileSync(join(flavorSite, ".sitekit.json"), "utf8"));
+      assert(lock.flavor === name, `the lock names the flavor ${JSON.stringify(lock.flavor)}`);
+      for (const [path, hash] of Object.entries(lock.files)) {
+        assert(
+          sha(readFileSync(join(flavorSite, path), "utf8")) === hash,
+          `${path} differs from its hash`,
+        );
+      }
+      assert(
+        !/"flavor"/.test(readFileSync(join(SITE, ".sitekit.json"), "utf8")),
+        "the React lock has a flavor",
+      );
+      for (const path of ownFiles) {
+        write(join(flavorSite, path), readFileSync(join(SITE, path)));
+      }
+    },
+  );
+  const manifestChecked =
+    made &&
+    check(
+      `${label}: no React, no sitekit package, no .npmrc and no private registry in the manifest and the lock`,
+      () => {
+        const manifestText = readFileSync(join(flavorSite, "package.json"), "utf8");
+        const lockText = readFileSync(join(flavorSite, "package-lock.json"), "utf8");
+        const manifest = JSON.parse(manifestText);
+        const declared = { ...manifest.dependencies, ...manifest.devDependencies };
+        const lockPackages = JSON.parse(lockText).packages;
+        const nameOf = (path) => path.replace(/^.*node_modules\//, "");
+        for (const react of REACT_PACKAGES) {
+          assert(!(react in declared), `the manifest lists ${react}`);
+          assert(
+            !Object.keys(lockPackages).some((path) => nameOf(path) === react),
+            `the lock holds ${react}`,
+          );
+        }
+        assert(
+          !/^@types\/react/m.test(Object.keys(declared).join("\n")),
+          "the manifest lists @types/react",
+        );
+        assert(!(manifestText + lockText).includes("docs-sitekit"), "the site depends on the CLI");
+        assert(!existsSync(join(flavorSite, ".npmrc")), "the site has an .npmrc");
+        assert(
+          !/npm\.pkg\.github\.com/.test(lockText),
+          "the lockfile points at a private registry",
+        );
+        const elsewhere = Object.entries(lockPackages)
+          .filter(
+            ([path, entry]) =>
+              path !== "" &&
+              entry.resolved &&
+              !entry.resolved.startsWith("https://registry.npmjs.org/"),
+          )
+          .map(([path, entry]) => `${path} -> ${entry.resolved}`);
+        assert(
+          elsewhere.length === 0,
+          `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+        );
+      },
+    );
+  const installed =
+    manifestChecked &&
+    check(`${label}: npm ci accepts the lock that init wrote`, () => {
+      const result = capture("npm", ["ci", "--no-audit", "--no-fund"], { cwd: flavorSite });
+      assert(
+        result.status === 0,
+        `npm ci exited with ${result.status}\n${result.stderr.slice(-600)}`,
+      );
+    });
+  if (installed) {
+    check(`${label}: astro check finds no error`, () => {
+      const result = capture("npm", ["run", "check"], { cwd: flavorSite });
+      assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+      assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+    });
+  }
+  const built =
+    installed &&
+    check(`${label}: the site builds`, () => {
+      const result = capture("npm", ["run", "build"], {
+        cwd: flavorSite,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(
+        result.status === 0,
+        `the build exited with ${result.status}\n${(result.stdout + result.stderr).slice(-800)}`,
+      );
+    });
+  if (built) {
+    const flavorDist = join(flavorSite, "dist");
+    check(`${label}: sitekit check passes on the site and on its build`, () => {
+      const result = kit(["check", "--dist", "site/dist"]);
+      assert(
+        result.status === 0,
+        `check exited with ${result.status}\n${result.stdout}${result.stderr}`,
+      );
+      assert(/Safe to publish/.test(result.stdout), `got: ${result.stdout}`);
+    });
+    check(
+      `${label}: the build has the files of the React site, and every page has the same HTML`,
+      () => {
+        const expected = htmlPages(dist);
+        const got = htmlPages(flavorDist);
+        assert(
+          JSON.stringify(got) === JSON.stringify(expected),
+          `different files: ${[...new Set([...expected, ...got])]
+            .filter((path) => expected.includes(path) !== got.includes(path))
+            .slice(0, 5)
+            .join(", ")}`,
+        );
+        const different = got.filter(
+          (path) =>
+            /\.html$/.test(path) &&
+            normalizeHtml(readFileSync(join(dist, path), "utf8")) !==
+              normalizeHtml(readFileSync(join(flavorDist, path), "utf8")),
+        );
+        assert(
+          different.length === 0,
+          `${different.length} of ${got.filter((path) => /\.html$/.test(path)).length} pages differ: ${different.slice(0, 5).join(", ")}`,
+        );
+      },
+    );
+    check(`${label}: no script that the build holds carries React`, () => {
+      const scripts = listFiles(join(flavorDist, "_astro")).filter((file) => /\.js$/.test(file));
+      assert(scripts.length > 0, "the build has no script, so this proves nothing");
+      const withReact = scripts.filter((file) =>
+        /react-dom|ReactCurrentDispatcher|__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED|react\.element/.test(
+          readFileSync(file, "utf8"),
+        ),
+      );
+      assert(
+        withReact.length === 0,
+        `React in: ${withReact.map((file) => relative(flavorDist, file)).join(", ")}`,
+      );
+    });
+  }
+}
 
 check(
   "the build prints the findings of the markdown with file and line, and does not fail on them",
@@ -1679,9 +1907,9 @@ check(
   },
 );
 console.log("5f/6 The Vue flavor: the components of the site in Vue, in a site made by init");
-// The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
-// the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
-// that the folder in the package builds. The page of the first fixture shows the Vue badge and the React badge side by
+// This site has React and the flavor, so a page can show a component of each and a spec can compare them. The flavor is
+// applied over the site that `init` made: its components over the site's, its packages added, then `npm install` writes
+// the lockfile. The site a person gets, with no React in it, is the one of section 4b. The page of the first fixture shows the Vue badge and the React badge side by
 // side, and e2e/specs/flavor-vue.spec.ts compares them. The page of the second shows each interactive island in Vue and
 // in React, and e2e/specs/flavor-vue-islands.spec.ts drives both. The site is `flavor-vue`, served under /flavor-vue/.
 const FLAVOR_REPO = join(WORK, "flavor-vue-repo");
@@ -1714,7 +1942,7 @@ flavorConfig.deploy.repositoryVisibility = "public";
 // The hero draws a badge only when the config has one, and the hero passes `className` to the badge.
 flavorConfig.hero.badge = "Vue components";
 writeFileSync(flavorConfigPath, `${JSON.stringify(flavorConfig, null, 2)}\n`);
-const flavorApplied = applyFlavor(
+const flavorApplied = applyFlavorOverReact(
   "vue",
   FLAVOR_SITE,
   join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),

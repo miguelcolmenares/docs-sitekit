@@ -12,6 +12,31 @@ const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
 // The site with the Vue flavor, built by verify-package, is served on the one after that.
 const FLAVOR_PORT = PORT + 5;
+// +6 to +8 are for the Svelte flavor, developed in parallel. The site made by `init --framework vue` is on +9.
+const VUE_PORT = PORT + 9;
+
+// The specs that read the main site, at `/widget/` on the first port, and nothing else. The site that `init --framework vue`
+// made from the same repository runs them too, so the two flavors are held to the same specs. The others read a site of
+// their own (the project site, the nav and header builds, the recipes, the fixtures with both flavors, the analytics builds).
+const SPECS_OF_EVERY_FLAVOR = [
+  "brands",
+  "callouts",
+  "code-blocks",
+  "filter",
+  "llms",
+  "mobile",
+  "options",
+  "page-info",
+  "reference",
+  "reusable",
+  "search",
+  "side-card",
+  "sidebars",
+  "site",
+  "stats",
+  "theme",
+  "vitals",
+];
 
 export default defineConfig({
   testDir: join(import.meta.dirname, "specs"),
@@ -22,6 +47,11 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "on-first-retry" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "chromium-vue",
+      testMatch: SPECS_OF_EVERY_FLAVOR.map((name) => `${name}.spec.ts`),
+      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${VUE_PORT}` },
+    },
     {
       name: "header-firefox",
       testMatch: "content-fit-navigation.spec.ts",
@@ -69,6 +99,12 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/flavor-vue-repo/site/dist --base /flavor-vue/ --port ${FLAVOR_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${FLAVOR_PORT}/flavor-vue/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/vue-repo/site/dist --base /widget/ --port ${VUE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${VUE_PORT}/widget/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

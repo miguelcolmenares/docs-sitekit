@@ -24,6 +24,18 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+  # A flavor ships its own manifest and lockfile, because a site made with it has none of the React packages. It is raised
+  # on its own, and the lock is checked by `scripts/flavor-lock.mjs` (see "Flavors" in AGENTS.md).
+  - package-ecosystem: npm
+    directory: /template/flavors/vue
+    schedule:
+      interval: weekly
+    groups:
+      template-vue:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
