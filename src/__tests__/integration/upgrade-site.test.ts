@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { initSite, LOCK_FILE } from "../../application";
+import { basename, dirname, join } from "node:path";
+import { initSite, LOCK_FILE, NEW_VERSION_SUFFIX } from "../../application";
 import type { SiteLock, TemplateSource } from "../../application";
 import { nodeEnvironment, nodeFileSystem, packagedTemplate, sha256 } from "../../infrastructure";
 import { runCli } from "../../presentation";
@@ -15,6 +15,12 @@ const current = packagedTemplate(TEMPLATE_ROOT);
 const KIT_CHANGED = "src/domain/describe.ts";
 const BOTH_CHANGED = "src/styles/prose.css";
 const ONLY_YOU_CHANGED = "src/domain/glob.ts";
+// The files that carry the default of the docs menu: the layout, the route that passes it and the script of the page.
+const MENU_FILES = [
+  "src/presentation/layouts/doc-page.astro",
+  "src/pages/[collection]/[...slug].astro",
+  "public/docs-page.js",
+];
 
 /**
  * A template as an earlier version shipped it: no search, no llms.txt, and an older copy of the
@@ -28,7 +34,7 @@ function olderTemplate(): TemplateSource {
       (file) => !/search|llms|Llms/.test(file.path) && file.path !== "src/pages/[name].json.ts",
     )
     .map((file) =>
-      file.path === KIT_CHANGED || file.path === BOTH_CHANGED
+      file.path === KIT_CHANGED || file.path === BOTH_CHANGED || MENU_FILES.includes(file.path)
         ? { ...file, content: `${file.content}/* an older line */\n` }
         : file,
     );
@@ -163,6 +169,35 @@ describe("sitekit upgrade on real files", () => {
     expect(config.search.enabled).toBe(false);
     expect(config.llms.enabled).toBe(false);
     expect(config.theme.default).toBe("dark");
+  });
+
+  it("brings the files of the docs menu default, and a config without the key still reads as shown", () => {
+    const path = join(SITE(), "sitekit.config.json");
+    // `init` writes the key of a new site. A site made before it has none.
+    const before = JSON.parse(readFileSync(path, "utf8")) as {
+      collections: Record<string, unknown>[];
+    };
+    expect(before.collections.length).toBeGreaterThan(0);
+    for (const entry of before.collections) delete entry.menu;
+    writeFileSync(path, `${JSON.stringify(before, null, 2)}\n`);
+
+    const { code, out } = upgrade("--apply");
+    expect(code).toBe(0);
+    for (const file of MENU_FILES) {
+      expect(readFileSync(join(SITE(), file), "utf8")).toBe(
+        readFileSync(join(TEMPLATE_ROOT, file), "utf8"),
+      );
+      expect(out).toContain(`site/${file}`);
+      expect(readdirSync(dirname(join(SITE(), file)))).not.toContain(
+        `${basename(file)}${NEW_VERSION_SUFFIX}`,
+      );
+    }
+    // The key is optional, so the upgrade does not write one: the missing key is "shown", as the site looked.
+    const after = JSON.parse(readFileSync(path, "utf8")) as { collections: object[] };
+    for (const entry of after.collections) expect(entry).not.toHaveProperty("menu");
+    expect(loadSiteConfig(SITE()).collections.map((entry) => entry.menu)).toEqual(
+      after.collections.map(() => undefined),
+    );
   });
 
   it("with --dry-run writes nothing, not even a .sitekit-new", () => {

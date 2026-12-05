@@ -132,6 +132,7 @@ Where the repository is, relative to the site folder.
 | `collections[].groups[].tone` | string | `"neutral"` | `"neutral"`, `"brand"`, `"success"`, `"warn"` | The tone of the badge on the cards of the group. |
 | `collections[].groups[].icon` | string | none | any | The icon of the tile on the cards of the group: a lucide icon, `brand:<slug>` for a logo that ships, or `brand:custom/<name>` for your own logo in the `brands` folder. Without it the cards of the group show `file-text`. |
 | `collections[].groups[].items` | array of string | required | at least 1 item | Slugs of the pages in the group, in the order they appear. |
+| `collections[].menu` | string | `"shown"` | `"shown"`, `"hidden"` | Whether the docs menu on the left of a page of this collection is `shown` (when the key is missing) or `hidden` for a visitor who has not chosen yet. A choice the visitor made with the button wins, on every page of the site. Without JavaScript the menu is always shown. |
 
 ## deploy
 

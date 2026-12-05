@@ -5,9 +5,10 @@
  * script. Without it both sidebars are shown, the buttons stay hidden and the list does not mark a section. Two parts:
  *
  * - The buttons that hide the docs menu and "On this page". The head script of the layout has already set
- *   `data-docs-menu` or `data-docs-toc` to "hidden" on <html> from the choice saved in the browser. This shows the
- *   buttons, keeps their name and `aria-expanded` in step with that attribute, and saves each click. With storage
- *   blocked the choice holds for the page only.
+ *   `data-docs-menu` or `data-docs-toc` to "hidden" on <html>, from the choice saved in the browser or, for the docs
+ *   menu with no choice yet, from the default of the collection (`collections[].menu`). This shows the buttons, keeps
+ *   their name and `aria-expanded` in step with that attribute, and saves each click as "hidden" or "shown". The saved
+ *   choice wins over the default, so showing the menu is saved too. With storage blocked the choice holds for the page only.
  * - "On this page" marks the section the reader is in. The headings are watched with `IntersectionObserver`, not a scroll
  *   listener. A one pixel band at the line (the `scroll-padding-top` of the page) catches a heading that scrolls past it,
  *   a band from the line to the bottom of the viewport catches a heading that a jump moves past it in one frame, and a
@@ -26,6 +27,31 @@ const HOLD_MS = 1500;
  */
 export function isHidden(value) {
   return value === "hidden";
+}
+
+/**
+ * Whether the docs menu starts hidden: the saved choice when there is one, the default of the collection when not.
+ * The head script of the layout applies the same rule before the first paint, so keep the two in step.
+ *
+ * @param {string | null | undefined} stored - The value kept in the browser, or null when the visitor has not chosen.
+ * @param {string | null | undefined} fallback - The `menu` setting of the collection: "shown" or "hidden".
+ * @returns {boolean} True when the menu starts hidden.
+ */
+export function menuStartsHidden(stored, fallback) {
+  if (stored === "hidden") return true;
+  if (stored === "shown") return false;
+  return fallback === "hidden";
+}
+
+/**
+ * The value that is saved for a sidebar after a click. Both states are written, so a visitor who showed the menu
+ * keeps it shown on a collection whose default is hidden.
+ *
+ * @param {boolean} hide - True when the click hid the sidebar.
+ * @returns {"hidden" | "shown"} The value to keep under the key of the sidebar.
+ */
+export function choiceValue(hide) {
+  return hide ? "hidden" : "shown";
 }
 
 /**
@@ -80,8 +106,7 @@ export function activeHeadingId(headings, line, atBottom) {
 
 function remember(key, hide) {
   try {
-    if (hide) localStorage.setItem(key, "hidden");
-    else localStorage.removeItem(key);
+    localStorage.setItem(key, choiceValue(hide));
   } catch {
     // Storage is blocked: the choice still holds on this page.
   }

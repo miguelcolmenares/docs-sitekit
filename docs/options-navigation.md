@@ -134,6 +134,7 @@ The flag is not a default. A web address without `external` opens in the same ta
 - **`groups`** sort the pages. The index page of the collection has one section for each group, with its `name` as the heading, and every card has a tile with the `icon` of its group. The sidebar of each page shows the name above the pages of the group. The order is the order of the config, for the groups and for the `items`, so the `order` of the frontmatter and the file names no longer sort the pages of this collection.
 - **`icon`** is the icon in the tile of the cards of the group, the same value as the `icon` of a footer link: a lucide icon such as `rocket`, `brand:<slug>` or `brand:custom/<name>` (see [Brand logos](./brand-logos.md)). It is optional, and a group without one shows `file-text`. An icon that is not well formed, or a `brand:` slug that does not exist, fails the build with a message. One icon is for the whole group, so pick the one that says what the pages have in common. The index no longer repeats the name of the group in a badge or a `Read` hint on each card, because the heading above them already says it.
 - **`tone`** colors the badge of the card of this group on the home page, where there is no heading. It takes `neutral`, `brand`, `success` or `warn`, and `neutral` is the default.
+- **`menu`** says whether the docs menu on the left of a page is `"shown"` or `"hidden"` for a visitor who has not chosen yet. `"shown"` is the default, so a collection without the key looks as before. See [A docs menu that starts hidden](#a-docs-menu-that-starts-hidden).
 
 Groups are strict on purpose. When a collection has groups, a page that is in none of them fails the build: `faq, first-steps are in no group of "Docs". Add them to a group, or remove the groups to sort by name.` A group that names a page that does not exist fails too, and the message lists the pages there are. Without `groups`, the pages are in one list, sorted by the `order` of the frontmatter and then by file name.
 
@@ -166,10 +167,33 @@ On a desktop a docs page has two sidebars: the docs menu on the left, which list
 
 Each sidebar has a button with an icon that hides it, so the text takes its room. The button stays where the sidebar was, as a narrow column, and shows the sidebar again. Its name says what a click does, "Hide the docs menu" or "Show the docs menu", and it has `aria-expanded`. A hidden sidebar is not in the tab order and a screen reader does not read it.
 
-- The choice of each sidebar is kept in the browser, under the keys `docs-menu` and `docs-toc`, and it holds on every page of the site. A script in the head applies it before the first paint, so the layout does not jump.
+- The choice of each sidebar is kept in the browser, under the keys `docs-menu` and `docs-toc`, and it holds on every page of the site. A script in the head applies it before the first paint, so the layout does not jump. For a visitor who has not chosen, the docs menu starts as the `menu` of the collection says, see below.
 - With the sidebars hidden, the text is up to 80 characters wide, where it is 65 with them shown. The line length stays limited, and a wide code block or table gets more room.
 - With storage blocked, the buttons still work and the choice holds on that page only.
 - Without JavaScript both sidebars are shown and there are no buttons. On a phone there are no sidebars and no buttons.
+
+### A docs menu that starts hidden
+
+The docs menu is useful for a collection of many pages. For a microsite of five or six pages it lists almost the whole site beside a page of a few paragraphs, and the text is pushed to the middle. Set `menu` on that collection to start without it:
+
+```json title="sitekit.config.json" {4}
+{
+  "collections": [
+    { "id": "docs", "label": "Docs", "dir": "../docs" },
+    { "id": "guides", "label": "Guides", "dir": "../guides", "menu": "hidden" }
+  ]
+}
+```
+
+A visitor who has not chosen yet sees a page of `/guides/` as it looks after pressing "Hide the docs menu": the text takes the room, and the narrow button where the menu was brings it back. The pages of Docs keep their menu.
+
+- **The visitor's choice wins over the default.** Pressing the button saves `"hidden"` or `"shown"`, so a visitor who showed the menu of a collection that starts hidden finds it shown on the next page. The choice is one key for the whole site, `docs-menu`, not one for each collection: it says how the visitor likes to read, and a key for each collection would drop the choice of every visitor who hid the menu before the setting existed. So a visitor who hides the menu in a collection that shows it also hides it in the others, until they press the button there.
+- **No jump on the first paint.** The script in the head reads the saved choice, and with none it uses the `menu` of the collection. It sets the attribute on `<html>` before anything is drawn.
+- **The way to the other pages stays.** With the menu hidden the reader still has the breadcrumbs, the cards of the index of the collection and `Previous` and `Next`. A hidden menu is not in the tab order and a screen reader does not read it, the same as after pressing the button.
+- **Without JavaScript the menu is shown.** The default is applied by the script, because a menu that only a script can bring back must never be hidden without one. A page that is read with no script has the menu and no button, as before.
+- **On a phone nothing changes**, because a phone has no docs menu with either value. The index of a collection has no menu either, so the setting changes the pages of the collection only.
+
+A value other than `"shown"` or `"hidden"` fails the build and `check`, and the message names `collections.<index>.menu`.
 
 The heading of the page that the reader is in is marked in "On this page", with a line on its left and in the accent color. The mark follows the reader while the page scrolls, and a click on a link or a `#hash` in the address marks that link at once.
 

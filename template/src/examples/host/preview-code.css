@@ -12,3 +12,75 @@
   font-style: var(--shiki-dark-font-style, normal);
   font-weight: var(--shiki-dark-font-weight, normal);
 }
+
+/* A long code panel, collapsed by example-collapse.ts. The script sets `data-collapse` on the wrapper of the code, and
+   a file with no state is whole, which is also what a visitor without JavaScript sees. The limit is the number of lines,
+   and a peek of the next line under the fade says there is more. The state has no rule of its own about the layout of
+   the box, so a box with the code in a column keeps the same bounded height.
+   The vertical axis is clipped and the horizontal one still scrolls, so a long line is reached with the keyboard
+   (the `pre` keeps its `tabindex="0"`). The collapse is visual: the text is in the page. There is no transition, so
+   nothing animates for a visitor who asks for less motion. */
+[data-example-code] {
+  --example-code-lines: 20;
+  --example-code-peek: 2rem;
+}
+[data-example-code][data-collapse="collapsed"] pre {
+  /* The top padding of the block, the lines, and the peek. The bottom padding is where the peek shows. */
+  max-height: calc(1rem + var(--example-code-lines) * 1lh + var(--example-code-peek));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* The fade has the color of the code background, so it follows the theme. It does not take clicks, and it ends above
+   the sideways scrollbar. Its height is the peek, so the last line of the limit is never under it. */
+[data-example-code][data-collapse="collapsed"] .code-block::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--example-code-bar, 0px);
+  height: var(--example-code-peek);
+  background: linear-gradient(to bottom, transparent, var(--sk-surface));
+  pointer-events: none;
+}
+
+/* The main example side by side: the preview on the left and the code on the right, the order of the page, so the keyboard
+   and the eye agree. The script sets `data-split` before the first paint when the box has the width of `split.ts`, and
+   follows it, so none of this is keyed on a media query, because the width that counts is the one of the box, and a page
+   without JavaScript keeps the panels one after the other.
+   The box is one grid of two columns. The bar is above the preview only, and holds the theme switch of the preview. The code
+   panel takes both rows, so the box has one height: the taller of the two. The code is bounded by the collapse of
+   example-collapse.ts (20 lines and a peek), so a long file does not stretch the preview until the visitor opens it. A preview that is taller than the
+   code leaves the code color under the button, and a code that is taller stretches the stage, which keeps the preview at the
+   top. Nothing in the collapse depends on the panels being tabs, so it works in this column as it does in a tab. */
+[data-example][data-split] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+[data-example][data-split] [data-example-bar] {
+  grid-area: 1 / 1;
+  justify-content: flex-end;
+}
+[data-example][data-split] [data-example-panel="preview"] {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+[data-example][data-split] [data-example-stage] {
+  flex: 1 1 auto;
+}
+[data-example][data-split] [data-example-panel="code"] {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 0;
+  border-left: 1px solid var(--sk-border);
+  background: var(--sk-surface);
+}
+/* The code block is the whole column, so it has no card of its own: no margin, border or radius. These rules have more
+   steps of specificity than the page rules for a code block. */
+[data-example][data-split] [data-example-code] .code-block {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}

@@ -169,6 +169,22 @@ in `sitekit.config.json`, and a group without one shows `file-text`. Add the key
 A site that edited `collection-index.astro` keeps its file, with the badge and the hint, and gets the new one as `collection-index.astro.sitekit-new`. Merge the `icon`, `brands` and `tiles` props of
 `ItemCard` and `CardGrid` into your file, or leave it as it is. `sitekit add item-card --force` restores the card and brings the icon files.
 
+## The default of the docs menu
+
+The `menu` key of a collection (`"shown"` or `"hidden"`, see [Options: navigation and collections](./options-navigation.md#a-docs-menu-that-starts-hidden)) is optional, and a site that has no key reads it as `"shown"`, so the upgrade does not write one and the site looks as before. Three files carry the setting:
+
+- `site/src/presentation/layouts/doc-page.astro`, which reads the default in the script of the head,
+- `site/src/pages/[collection]/[...slug].astro`, which passes the `menu` of the collection to the layout, and
+- `site/public/docs-page.js`, which saves `"shown"` as well as `"hidden"` when the visitor presses the button.
+
+A site that did not edit them gets the new versions. A site that did has a `.sitekit-new` copy of each: bring over the `menu` prop and the lines of the head script (`doc-page.astro`), the `menu={collection.menu}` line (the route) and the `choiceValue` function (`docs-page.js`). Upgrade before you set `"menu": "hidden"`: the older files do not know the key, and the older schema fails the build on it. A layout of your own in `layouts/collections/` that draws `DocPage` with `{...page}` passes the setting on, and one that lists the props one by one needs `menu={page.menu}`.
+
+## A site that edited `doc-page.astro`
+
+The grid of `doc-page.astro` changed. It has a new named slot, `wide`, for a page whose example needs the room of the right column, and the head (breadcrumbs, title and description) and the foot (the page info, the `after` slot, and `Previous` and `Next`) moved into two new files, `doc-header.astro` and `doc-foot.astro`, in the same folder. The `after` slot of `doc-page.astro` now passes through `doc-foot.astro`. A page that does not give the `wide` slot has the same HTML as before. A detail page, one with `card` in its frontmatter, does not draw the `wide` slot, so its content goes in the default slot.
+
+A site that did not edit `doc-page.astro` gets the new version and the two new files with `sitekit upgrade`. A site that did keeps its file, gets the new files, and finds the kit's version next to it as `doc-page.astro.sitekit-new` to merge. Bring over the new grid and the `wide` slot, and replace the head and the foot with `DocHeader` and `DocFoot`, or leave your file as it is: it still works, and only a page that gives `wide` needs the new grid. A site has no page with `wide` until you write one.
+
 ## What it never touches
 
 - **Your content.** `docs/`, `examples/`, `README.md` and `CHANGELOG.md` are not in the lock.

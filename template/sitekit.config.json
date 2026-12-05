@@ -87,6 +87,7 @@
       "label": "Docs",
       "dir": "../docs",
       "lede": "Guides and reference for using sitekit.",
+      "menu": "shown",
       "groups": [
         {
           "name": "Start",
@@ -161,6 +162,7 @@
       "label": "Components",
       "dir": "../docs/components",
       "lede": "Every component of the kit with a live preview, the code that produced it, the command to add it and its props.",
+      "menu": "shown",
       "groups": [
         {
           "name": "Foundation",
@@ -206,7 +208,8 @@
       "id": "examples",
       "label": "Examples",
       "dir": "../examples",
-      "lede": "Working examples you can copy and adapt."
+      "lede": "Working examples you can copy and adapt.",
+      "menu": "hidden"
     }
   ],
   "search": {

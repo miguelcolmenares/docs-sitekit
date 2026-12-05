@@ -2,6 +2,7 @@
 import "./preview-theme.css";
 import "./preview-code.css";
 import { Icon } from "@/presentation/components/site/icon";
+import { SPLIT_MIN_WIDTH } from "./split";
 
 interface Props {
   /** A name that is unique on the page, for the ids that tie a tab to its panel. */
@@ -10,21 +11,32 @@ interface Props {
   label: string;
   /** The example file as highlighted HTML, from the markdown renderer of the site, with its caption and copy button. */
   codeHtml: string;
+  /** True for the main example of a page: when the box is wide enough it shows the preview and the code side by side, with no tab bar. */
+  split?: boolean;
 }
-const { id, label, codeHtml } = Astro.props;
+const { id, label, codeHtml, split = false } = Astro.props;
 
 const tab =
   "inline-flex min-h-11 items-center border-b-2 border-transparent px-4 text-sm font-medium text-fg-muted transition-colors hover:text-fg-bright aria-selected:border-brand-strong aria-selected:text-fg-bright";
+
+const more =
+  "inline-flex min-h-11 w-full items-center justify-center px-4 text-sm font-medium text-fg-muted transition-colors hover:text-fg-bright focus-visible:-outline-offset-2";
 ---
 
 {/*
   The preview and the code are two panels. Without JavaScript the bar is hidden and both panels are shown, one after
   the other. The script right after the block shows the bar and hides the code before the first paint, and
-  example-tabs.ts, loaded once by the page, wires the tabs and the theme switch.
+  example-tabs.ts, loaded once by the page, wires the tabs and the theme switch. A long file is collapsed by
+  example-collapse.ts, which is also what shows the button under the code.
+  A box with `split` writes on itself the width, in pixels, from which it shows the two panels side by side. The width is
+  the one of the box, which is the width of the text column, not of the window. From it both panels show, the preview
+  first and the code second in the page and on the screen, and the tab list goes: the script after the block decides it
+  before the first paint, and example-tabs.ts follows the width of the box when it changes (the visitor hides a sidebar,
+  the window is resized). The layout is in preview-code.css, keyed on `data-split`.
 */}
-<div data-example class="min-w-0 overflow-hidden rounded-lg border border-border">
+<div data-example data-example-split={split ? SPLIT_MIN_WIDTH : undefined} class="min-w-0 overflow-hidden rounded-lg border border-border">
   <div data-example-bar hidden class="flex flex-wrap items-center justify-between gap-x-4 border-b border-border bg-surface-2 px-2">
-    <div role="tablist" aria-label={`${label}: preview or code`} class="flex">
+    <div role="tablist" data-example-tablist aria-label={`${label}: preview or code`} class="flex">
       <button type="button" role="tab" id={`${id}-tab-preview`} aria-controls={`${id}-panel-preview`} aria-selected="true" data-example-tab="preview" class={tab}>Preview</button>
       <button type="button" role="tab" id={`${id}-tab-code`} aria-controls={`${id}-panel-code`} aria-selected="false" tabindex="-1" data-example-tab="code" class={tab}>Code</button>
     </div>
@@ -48,12 +60,20 @@ const tab =
       <slot />
     </div>
   </div>
-  <div role="tabpanel" id={`${id}-panel-code`} aria-label="Code" data-example-panel="code" class="prose-site border-t border-border [[data-example-bar]:not([hidden])~&]:border-t-0 [&_.code-block]:m-0 [&_.code-block]:rounded-none [&_.code-block]:border-0" set:html={codeHtml} />
+  <div role="tabpanel" id={`${id}-panel-code`} aria-label="Code" data-example-panel="code" class="prose-site border-t border-border [[data-example-bar]:not([hidden])~&]:border-t-0 [&_.code-block]:m-0 [&_.code-block]:rounded-none [&_.code-block]:border-0">
+    <div id={`${id}-code`} data-example-code set:html={codeHtml} />
+    {/* The button of a long file. It is hidden here, and example-collapse.ts shows it where it collapsed the code. */}
+    <div data-example-more hidden class="border-t border-border bg-surface-2">
+      <button type="button" data-example-expand aria-expanded="true" aria-controls={`${id}-code`} class={more}>Collapse code</button>
+    </div>
+  </div>
 </div>
 <script is:inline>
   (function () {
     var block = document.currentScript.previousElementSibling;
     block.querySelector("[data-example-bar]").hidden = false;
-    block.querySelector('[data-example-panel="code"]').hidden = true;
+    var min = Number(block.getAttribute("data-example-split"));
+    if (min > 0 && block.offsetWidth >= min) block.setAttribute("data-split", "");
+    else block.querySelector('[data-example-panel="code"]').hidden = true;
   })();
 </script>

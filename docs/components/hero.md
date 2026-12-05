@@ -9,6 +9,20 @@ description: "Badge, headline, lede, command and actions."
 
 The first screen of the home page: a badge, a headline, a lede, a command to copy and up to two actions. The copy button of the command hydrates when it scrolls into view, and nothing else in the component runs JavaScript.
 
+## Anatomy
+
+```text {1,9}
+<Hero>
+  <ToneBadge />         optional, drawn by badge
+  <h1 />                the title
+  <p />                 the lede
+  <CommandBox />        optional, drawn by command
+  <a />                 the primary action, styled by buttonVariants
+  <a />                 optional, the secondary action
+  <slot />              your own content, below the actions
+</Hero>
+```
+
 ## Accessibility
 
 - The headline is the `h1` of the page, so a page that uses `Hero` has no other `h1`.
