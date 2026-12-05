@@ -1769,6 +1769,65 @@ for (const [name, repositoryName] of Object.entries(OWN_SITES)) {
     const problems = independenceProblems(readManifests(siteFolder).text);
     assert(problems.length === 0, problems.join("; "));
   });
+  // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
+  // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
+  const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
+  const repositoryText = () =>
+    Object.fromEntries(
+      listFiles(repository)
+        .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
+        .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
+    );
+  const beforeUpgrade = repositoryText();
+  check(
+    `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
+    () => {
+      const out = ownKit(["upgrade", "--dry-run"]);
+      assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
+      assert(!out.includes(".sitekit-new"), `got: ${out}`);
+      assert(
+        JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
+        "a dry run changed the repository",
+      );
+    },
+  );
+  check(
+    `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
+    () => {
+      // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
+      const lockFile = join(siteFolder, ".sitekit.json");
+      const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+      for (const path of KIT_FILES_EDITED) {
+        lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
+      }
+      writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+      const out = ownKit(["upgrade", "--apply"]);
+      assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
+      assert(
+        /run `npm install` in site\//.test(out),
+        "the report does not say that npm install comes next",
+      );
+      const after = repositoryText();
+      for (const path of KIT_FILES_EDITED) {
+        assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
+        assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
+        // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
+        const theirs = after[`site/${path}.sitekit-new`];
+        for (const added of Object.keys(declaredPackages(name))) {
+          assert(
+            !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
+            `${path}.sitekit-new has ${added}, so it is not the kit's`,
+          );
+        }
+      }
+      for (const [path, text] of Object.entries(beforeUpgrade)) {
+        if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
+      }
+      const verdict = manifestVerdict(ownBefore, readManifests(siteFolder), declaredPackages(name));
+      assert(verdict.ok, verdict.problems.join("\n"));
+      assert(after["site/astro.config.ts"].includes("vue()"), "vue() is gone from astro.config.ts");
+    },
+  );
   check(`${name}: sitekit check passes`, () => {
     assert(/Safe to publish/.test(ownKit(["check"])), "not safe");
   });

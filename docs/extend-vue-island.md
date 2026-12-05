@@ -141,10 +141,15 @@ To reach the page from the header, add it to `nav`. A `nav` replaces the default
 
 `npm run check` (`astro check`) accepts the import of a `.vue` file that has its extension, and it checks the props you pass: a prop of the wrong type, or one the component does not declare, is an error. It does not read inside the `.vue` file, so a type error in its `<script>` is not reported there.
 
+## After an upgrade
+
+The guide edits three files of the kit: `package.json`, `package-lock.json` and `astro.config.ts`. `sitekit upgrade` keeps them when the kit did not change them, and when it did, it leaves yours as they are and writes the kit's version next to each as `.sitekit-new`, for you to merge. It never removes the packages, the integration, the `.vue` files or the page. The kit bumps its dependencies often, so expect this: [A site with its own packages](./upgrading.md#a-site-with-its-own-packages) says how to merge, and that `npm install` comes after. `sitekit check` passes with the `.sitekit-new` files in place.
+
 ## How it is tested
 
 The recipe has a site of its own, because it changes `astro.config.ts` and a guide for another framework would change the same line.
 
 - `scripts/verify-package.mjs` (section 5e, `vue-island`) applies the guide to a new site made by `init`, installs the two packages from the public registry with no token, and checks that nothing else changed in `package.json` and that the site depends on no `docs-sitekit` package and on no private registry. It runs `sitekit check`, `npm run check` and the build, and runs `sitekit check --dist` on the result.
 - The group `recipe vue-island` of `e2e/specs/recipes.spec.ts` checks that, without JavaScript, the HTML has the text of the island and the content of its slot. With JavaScript, a click changes the count and the console has no error and no warning. The page does not scroll sideways at 320, 360 and 390 px and the button is a 44 px target. Axe finds no violation in the island and the contrast reaches AA in the dark and the light theme. A page with no Vue island requests no Vue file. The React `CommandBox` on the same page still copies.
+- `scripts/verify-package.mjs` also runs `sitekit upgrade --dry-run` on this site (the three files are kept, nothing is written), then an upgrade from a lock that records an earlier kit for the three files: they are left to merge, the packages and `vue()` are still there, and the build, `npm run check` and `sitekit check --dist` run on that site. `src/__tests__/integration/upgrade-vue-site.test.ts` checks the same cases on real files.
 - `src/__tests__/recipes.test.ts` and `src/__tests__/integration/recipes.test.ts` check the packages the guide declares, that the diff applies to the file of the kit, and that the island uses only the classes of the tokens.
