@@ -14,11 +14,12 @@ const HEADER_PORT = PORT + 4;
 const FLAVOR_PORT = PORT + 5;
 // The site with the Svelte flavor is served on the eighth: #143 uses the sixth and #145 the seventh, on their own branches.
 const SVELTE_FLAVOR_PORT = PORT + 8;
-// The site made by `init --framework vue` is on +9.
+// The sites made by `init --framework vue` and `init --framework svelte` are on +9 and +10.
 const VUE_PORT = PORT + 9;
+const SVELTE_PORT = PORT + 10;
 
-// The specs that read the main site, at `/widget/` on the first port, and nothing else. The site that `init --framework vue`
-// made from the same repository runs them too, so the two flavors are held to the same specs. The others read a site of
+// The specs that read the main site, at `/widget/` on the first port, and nothing else. The site that `init --framework <name>`
+// made from the same repository runs them too, so every flavor is held to the same specs. The others read a site of
 // their own (the project site, the nav and header builds, the recipes, the fixtures with both flavors, the analytics builds).
 const SPECS_OF_EVERY_FLAVOR = [
   "brands",
@@ -53,6 +54,11 @@ export default defineConfig({
       name: "chromium-vue",
       testMatch: SPECS_OF_EVERY_FLAVOR.map((name) => `${name}.spec.ts`),
       use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${VUE_PORT}` },
+    },
+    {
+      name: "chromium-svelte",
+      testMatch: SPECS_OF_EVERY_FLAVOR.map((name) => `${name}.spec.ts`),
+      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${SVELTE_PORT}` },
     },
     {
       name: "header-firefox",
@@ -113,6 +119,12 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/flavor-svelte-repo/site/dist --base /flavor-svelte/ --port ${SVELTE_FLAVOR_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${SVELTE_FLAVOR_PORT}/flavor-svelte/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/svelte-repo/site/dist --base /widget/ --port ${SVELTE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${SVELTE_PORT}/widget/`,
       reuseExistingServer: !process.env.CI,
     },
   ],
