@@ -1,9 +1,14 @@
 {
   "name": "vue",
-  "description": "The components of the site written in Vue 3, rendered on the server by Astro.",
-  "dependencies": {
-    "@lucide/vue": "^1.87.0",
-    "vue": "^3.5.47",
-    "@astrojs/vue": "^7.1.6"
-  }
+  "description": "The components of the site written in Vue 3, rendered on the server by Astro. A site made with it has no React.",
+  "omit": ["**/*.tsx", "components.json"],
+  "swapped": [
+    "src/infrastructure/callout-icons.ts",
+    "src/infrastructure/code-blocks.ts",
+    "src/presentation/components/site/hero.astro",
+    "src/presentation/components/site/mobile-menu.astro",
+    "src/presentation/components/site/site-header.astro",
+    "src/presentation/layouts/doc-page.astro",
+    "src/presentation/search/search-dialog.astro"
+  ]
 }

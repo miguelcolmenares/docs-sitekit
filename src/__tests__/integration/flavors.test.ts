@@ -43,13 +43,14 @@ const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, "registry.json"), "
 const listed = Object.values(registry.components)
   .flatMap((entry) => entry.flavors?.vue?.files ?? [])
   .sort();
+/** The packages the flavor adds over a React site: those of its own manifest that the template's does not have. */
+const readManifest = (path: string) =>
+  JSON.parse(readFileSync(path, "utf8")) as { dependencies: Record<string, string> };
 const flavorPackages = Object.keys(
-  (
-    JSON.parse(readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", "flavor.json"), "utf8")) as {
-      dependencies: Record<string, string>;
-    }
-  ).dependencies,
-);
+  readManifest(join(TEMPLATE_ROOT, "flavors", "vue", "package.json")).dependencies,
+)
+  .filter((name) => !(name in readManifest(join(TEMPLATE_ROOT, "package.json")).dependencies))
+  .sort();
 const manifest = () =>
   JSON.parse(readFileSync(join(site, "package.json"), "utf8")) as {
     dependencies: Record<string, string>;
@@ -93,11 +94,11 @@ describe("a site made by init, without a flavor", () => {
   });
 });
 
-describe("applyFlavor", () => {
+describe("applyFlavorOverReact", () => {
   const apply = () =>
     callModule<{ written: string[]; dependencies: string[] }>(
       FLAVORS,
-      "applyFlavor",
+      "applyFlavorOverReact",
       "vue",
       site,
       TEMPLATE_ROOT,
@@ -114,12 +115,29 @@ describe("applyFlavor", () => {
     expect([...written].sort()).toEqual(["astro.config.ts", ...listed].sort());
     expect(listed).toContain("src/presentation/components/site/tone-badge.vue");
     expect(tree(site).filter((path) => !before.includes(path))).toEqual(listed);
-    for (const path of written) {
+    for (const path of written.filter((file) => file !== "astro.config.ts")) {
       expect(readFileSync(join(site, path), "utf8")).toBe(
         readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", path), "utf8"),
       );
     }
+    // The config is the one of the flavor with React back in, because this site has both.
+    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).toMatch(
+      /integrations: \[react\(\), vue\(\), sitemap\(\)/,
+    );
     expect(existsSync(join(site, "flavor.json"))).toBe(false);
+  });
+
+  it("leaves the manifest of the flavor, its lock, its tsconfig and the seven swapped files out: React draws their icons here", () => {
+    const before = (path: string) => readFileSync(join(site, path), "utf8");
+    const tsconfig = before("tsconfig.json");
+    const header = before("src/presentation/components/site/site-header.astro");
+    const { written } = apply();
+    expect(
+      written.filter((path) => /package|tsconfig|code-blocks|callout-icons|\.astro$/.test(path)),
+    ).toEqual([]);
+    expect(before("tsconfig.json")).toBe(tsconfig);
+    expect(before("src/presentation/components/site/site-header.astro")).toBe(header);
+    expect(header).toMatch(/lucide-react/);
   });
 
   it("adds the packages of the flavor to the dependencies, in order, and keeps every other one", () => {
@@ -152,9 +170,9 @@ describe("applyFlavor", () => {
   });
 
   it("says which flavors there are when the name is wrong", () => {
-    expect(() => callModule(FLAVORS, "applyFlavor", "svelte", site, TEMPLATE_ROOT)).toThrow(
-      /There is no flavor "svelte"\. The flavors are: vue\./,
-    );
+    expect(() =>
+      callModule(FLAVORS, "applyFlavorOverReact", "svelte", site, TEMPLATE_ROOT),
+    ).toThrow(/There is no flavor "svelte"\. The flavors are: vue\./);
   });
 
   it("takes a fixture of the e2e that applies on top of it: a diff of ItemCard and a page", () => {
@@ -206,5 +224,27 @@ describe("applyFlavor", () => {
       expect(written).toContain(path);
       expect(existsSync(join(site, path))).toBe(true);
     }
+  });
+});
+
+describe("the manifest of each flavor", () => {
+  const dependabot = readFileSync(join(ROOT, ".github", "dependabot.yml"), "utf8");
+  const flavors = callModule<string[]>(FLAVORS, "flavorNames", TEMPLATE_ROOT);
+
+  it.each(flavors)(
+    "has an entry of Dependabot, as /template has, and a lock of its own (%s)",
+    (name) => {
+      expect(existsSync(join(TEMPLATE_ROOT, "flavors", name, "package.json"))).toBe(true);
+      expect(existsSync(join(TEMPLATE_ROOT, "flavors", name, "package-lock.json"))).toBe(true);
+      const entries = dependabot.split(/\n {2}- package-ecosystem: /).slice(1);
+      const entry = entries.find((text) => text.includes(`directory: /template/flavors/${name}\n`));
+      expect(entry).toBeDefined();
+      expect(entry).toMatch(/^npm\n/);
+      expect(entry).toMatch(/interval: weekly/);
+    },
+  );
+
+  it("has an entry for /template itself, which the flavors must not replace", () => {
+    expect(dependabot).toMatch(/directory: \/template\n/);
   });
 });

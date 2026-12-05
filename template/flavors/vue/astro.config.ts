@@ -1,4 +1,3 @@
-import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import vue from "@astrojs/vue";
@@ -13,6 +12,6 @@ export default defineConfig({
   base: site.base,
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [react(), vue(), sitemap(), reportFindings()],
+  integrations: [vue(), sitemap(), reportFindings()],
   vite: { plugins: [tailwindcss()] },
 });

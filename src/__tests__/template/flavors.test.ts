@@ -28,7 +28,13 @@ const manifest = JSON.parse(read(join(TEMPLATE, "package.json"))) as {
 };
 const flavor = JSON.parse(read(join(VUE, "flavor.json"))) as {
   name: string;
+  omit: string[];
+  swapped: string[];
+};
+/** The manifest of a Vue site: the flavor has its own, because a site made with it has no React. */
+const vueManifest = JSON.parse(read(join(VUE, "package.json"))) as {
   dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
 };
 
 /** The packages that a React site carries and a Vue one must not: React, its renderer, Radix and lucide for React. */
@@ -108,18 +114,22 @@ describe("the Vue flavor, in template/flavors/vue", () => {
   const entries = Object.entries(registry.components).filter(([, entry]) => entry.flavors?.vue);
   const listed = entries.flatMap(([, entry]) => entry.flavors!.vue!.files);
 
-  it("is described by a flavor.json that names it and adds only Vue, its Astro integration and its icons", () => {
+  it("is described by a flavor.json that names it, leaves out the React files and swaps seven files", () => {
     expect(flavor.name).toBe("vue");
-    expect(Object.keys(flavor.dependencies).sort()).toEqual(["@astrojs/vue", "@lucide/vue", "vue"]);
-    for (const version of Object.values(flavor.dependencies)) expect(version).toMatch(/^\^\d/);
+    expect(flavor.omit).toEqual(["**/*.tsx", "components.json"]);
+    expect(flavor).not.toHaveProperty("dependencies");
+    expect(flavor.swapped).toHaveLength(7);
   });
 
-  it("lists in the registry every file of its `src`, components and helpers, and every file it lists exists", () => {
+  it("lists in the registry every file of its `src` that is a component or a helper of one, and swaps the others", () => {
     const shipped = files(VUE_SRC)
       .filter((file) => !file.endsWith(".DS_Store"))
       .map((file) => relative(VUE, file));
-    expect(shipped.sort()).toEqual([...listed].sort());
-    for (const file of listed) expect(existsSync(join(VUE, file))).toBe(true);
+    // A file is a component, listed by the registry, or a file of the site that the flavor swaps: nothing else is in `src`.
+    expect(shipped.sort()).toEqual([...listed, ...flavor.swapped].sort());
+    for (const file of [...listed, ...flavor.swapped])
+      expect(existsSync(join(VUE, file))).toBe(true);
+    expect(listed.filter((file) => flavor.swapped.includes(file))).toEqual([]);
   });
 
   it("gives a component the same `requires` as its React version: they are the same entry", () => {
@@ -165,11 +175,9 @@ describe("the Vue flavor, in template/flavors/vue", () => {
     }
   });
 
-  it("imports only packages that the template or the flavor declares", () => {
-    const declared = new Set([
-      ...Object.keys(manifest.dependencies),
-      ...Object.keys(flavor.dependencies),
-    ]);
+  it("imports only packages that its own manifest declares", () => {
+    // The manifest of a Vue site alone: it does not take what the template declares for React.
+    const declared = new Set(Object.keys(vueManifest.dependencies));
     const missing: string[] = [];
     for (const file of listed) {
       for (const pkg of closureOf(join(VUE, file)).packages) {
@@ -179,15 +187,115 @@ describe("the Vue flavor, in template/flavors/vue", () => {
     expect(missing).toEqual([]);
   });
 
-  it("keeps the astro.config.ts of the template, plus the Vue integration", () => {
+  it("keeps the astro.config.ts of the template, with the Vue integration in place of React", () => {
     const own = read(join(VUE, "astro.config.ts"));
-    const withoutVue = own
+    const asTemplate = own
       .replace('import vue from "@astrojs/vue";\n', "")
-      .replace("integrations: [react(), vue(),", "integrations: [react(),");
-    expect(withoutVue).toBe(read(join(TEMPLATE, "astro.config.ts")));
-    expect(own).toMatch(/integrations: \[react\(\), vue\(\), /);
+      .replace(
+        'import sitemap from "@astrojs/sitemap";',
+        'import react from "@astrojs/react";\nimport sitemap from "@astrojs/sitemap";',
+      )
+      .replace("integrations: [vue(),", "integrations: [react(),");
+    expect(asTemplate).toBe(read(join(TEMPLATE, "astro.config.ts")));
+    expect(own).toMatch(/integrations: \[vue\(\), sitemap\(\)/);
+    expect(own).not.toMatch(/react/);
     // No `resolve.extensions`: a component is reached through the `.ts` that names it, which Vite resolves by itself.
     expect(own).not.toMatch(/extensions/);
+  });
+
+  it("keeps the tsconfig.json of the template, without the JSX settings of React", () => {
+    const own = JSON.parse(read(join(VUE, "tsconfig.json"))) as { compilerOptions: object };
+    const template = JSON.parse(read(join(TEMPLATE, "tsconfig.json"))) as {
+      compilerOptions: Record<string, unknown>;
+    };
+    const { jsx, jsxImportSource, ...rest } = template.compilerOptions;
+    expect([jsx, jsxImportSource]).toEqual(["react-jsx", "react"]);
+    expect(own).toEqual({ ...template, compilerOptions: rest });
+  });
+
+  it("swaps the seven files by the icon package alone: the copy is its original with `@lucide/vue` and `class`", () => {
+    const rest = flavor.swapped.filter((file) => !file.endsWith("callout-icons.ts"));
+    expect(rest).toHaveLength(6);
+    for (const file of rest) {
+      const original = read(join(TEMPLATE, file));
+      // The lucide components an `.astro` file draws are the names it imports from the package, and they take `class`.
+      const names = (/import \{([^}]*)\} from "lucide-react";/.exec(original)?.[1] ?? "")
+        .split(",")
+        .map((name) => name.replace(/^\s*type\s+/, "").trim())
+        .filter(Boolean);
+      expect({ file, names: names.length > 0 }).toEqual({ file, names: true });
+      let swapped = original.replace('from "lucide-react"', 'from "@lucide/vue"');
+      if (file.endsWith(".astro")) {
+        for (const name of names)
+          swapped = swapped.replaceAll(`<${name} className=`, `<${name} class=`);
+      }
+      expect({ file, text: read(join(VUE, file)) }).toEqual({ file, text: swapped });
+    }
+  });
+
+  it("swaps callout-icons.ts for a file that exports the same names and reads no React", () => {
+    const file = "src/infrastructure/callout-icons.ts";
+    const exported = (text: string) =>
+      [...text.matchAll(/^export (?:function|const|interface) (\w+)/gm)]
+        .map((match) => match[1])
+        .sort();
+    expect(exported(read(join(VUE, file)))).toEqual(exported(read(join(TEMPLATE, file))));
+    expect(read(join(VUE, file))).not.toMatch(/\breact\b|react-dom|lucide-react/);
+    expect(read(join(VUE, file))).toMatch(/from "@lucide\/vue"/);
+  });
+
+  it("has a manifest that is the template's without React and with Vue", () => {
+    const names = (record: Record<string, string>) => Object.keys(record).sort();
+    const added = ["@astrojs/vue", "@lucide/vue", "vue"];
+    const dependencies = names(vueManifest.dependencies);
+    expect(dependencies.filter((name) => REACT_FAMILY.test(name))).toEqual([]);
+    expect(
+      names(vueManifest.devDependencies).filter((name) => /^@types\/react/.test(name)),
+    ).toEqual([]);
+    // Everything the template needs and is not React is still there, so a shared file never lacks a package. Versions
+    // are not compared: Dependabot raises the two manifests on its own, each with its own lock.
+    const shared = names(manifest.dependencies).filter((name) => !REACT_FAMILY.test(name));
+    expect(dependencies).toEqual([...shared, ...added].sort());
+    expect(names(vueManifest.devDependencies)).toEqual(
+      names(
+        (
+          JSON.parse(read(join(TEMPLATE, "package.json"))) as {
+            devDependencies: Record<string, string>;
+          }
+        ).devDependencies,
+      ).filter((name) => !/^@types\/react/.test(name)),
+    );
+    expect(vueManifest.dependencies["vue"]).toMatch(/^\^3\./);
+    expect(vueManifest.dependencies["@astrojs/vue"]).toMatch(/^\^7\./);
+    expect(vueManifest.dependencies["@lucide/vue"]).toMatch(/^\^1\./);
+  });
+
+  it("has a lock that matches its manifest, holds no React and points at the public registry only", () => {
+    const lock = JSON.parse(read(join(VUE, "package-lock.json"))) as {
+      lockfileVersion: number;
+      packages: Record<
+        string,
+        {
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+          resolved?: string;
+        }
+      >;
+    };
+    const root = lock.packages[""]!;
+    expect(root.dependencies).toEqual(vueManifest.dependencies);
+    expect(root.devDependencies).toEqual(vueManifest.devDependencies);
+    const installed = Object.keys(lock.packages).filter((name) => name !== "");
+    const nameOf = (path: string) => path.replace(/^.*node_modules\//, "");
+    expect(installed.map(nameOf).filter((name) => REACT_FAMILY.test(name))).toEqual([]);
+    expect(installed.map(nameOf)).toEqual(
+      expect.arrayContaining(["vue", "@astrojs/vue", "@lucide/vue"]),
+    );
+    const elsewhere = installed.filter((name) => {
+      const resolved = lock.packages[name]!.resolved;
+      return resolved !== undefined && !resolved.startsWith("https://registry.npmjs.org/");
+    });
+    expect(elsewhere).toEqual([]);
   });
 });
 
