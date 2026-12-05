@@ -106,6 +106,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Icon",
     tables: [props(`${SITE}/icon.tsx`, "Icon")],
     vue: [props(`${VUE_SITE}/icon.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/icon.svelte`, "Props")],
     variants: [
       {
         id: "brand",
@@ -129,6 +130,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "SectionHeader",
     tables: [props(`${SITE}/section-header.tsx`, "SectionHeader")],
     vue: [props(`${VUE_SITE}/section-header.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/section-header.svelte`, "Props")],
     variants: [
       {
         id: "page-heading",
@@ -224,6 +226,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/stat-row.vue`, "Props"),
       fields(`${VUE_SITE}/stat-row.vue`, "StatItem"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/stat-row.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/stat-row.svelte`, "StatItem"),
+    ],
     variants: [
       {
         id: "with-notes",
@@ -263,6 +269,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/flow-diagram.vue`, "Props"),
       fields(`${VUE_SITE}/flow-diagram.vue`, "FlowStep"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/flow-diagram.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/flow-diagram.svelte`, "FlowStep"),
     ],
     variants: [
       {
@@ -306,6 +316,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/reference-table.vue`, "Props"),
       fields(`${VUE_SITE}/reference-table.vue`, "ReferenceRow"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/reference-table.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/reference-table.svelte`, "ReferenceRow"),
+    ],
     variants: [
       {
         id: "long-name",
@@ -324,6 +338,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/command-table.vue`, "Props"),
       fields(`${VUE_SITE}/command-table.vue`, "CommandRow"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/command-table.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/command-table.svelte`, "CommandRow"),
     ],
     variants: [
       {
@@ -375,6 +393,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/page-info.vue`, "Props"),
       fields(`${VUE_SITE}/page-info.vue`, "PageUpdated"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/page-info.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/page-info.svelte`, "PageUpdated"),
     ],
     variants: [
       {

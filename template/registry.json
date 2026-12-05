@@ -95,6 +95,12 @@
             "src/presentation/components/site/icon.vue",
             "src/presentation/components/site/icon.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/icon.svelte",
+            "src/presentation/components/site/icon.ts"
+          ]
         }
       }
     },
@@ -107,6 +113,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/section-header.vue",
+            "src/presentation/components/site/section-header.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/section-header.svelte",
             "src/presentation/components/site/section-header.ts"
           ]
         }
@@ -169,6 +181,12 @@
             "src/presentation/components/site/stat-row.vue",
             "src/presentation/components/site/stat-row.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/stat-row.svelte",
+            "src/presentation/components/site/stat-row.ts"
+          ]
         }
       }
     },
@@ -208,6 +226,12 @@
             "src/presentation/components/site/page-info.vue",
             "src/presentation/components/site/page-info.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/page-info.svelte",
+            "src/presentation/components/site/page-info.ts"
+          ]
         }
       }
     },
@@ -232,6 +256,12 @@
             "src/presentation/components/site/reference-table.vue",
             "src/presentation/components/site/reference-table.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/reference-table.svelte",
+            "src/presentation/components/site/reference-table.ts"
+          ]
         }
       }
     },
@@ -246,6 +276,12 @@
             "src/presentation/components/site/flow-diagram.vue",
             "src/presentation/components/site/flow-diagram.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/flow-diagram.svelte",
+            "src/presentation/components/site/flow-diagram.ts"
+          ]
         }
       }
     },
@@ -258,6 +294,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/command-table.vue",
+            "src/presentation/components/site/command-table.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-table.svelte",
             "src/presentation/components/site/command-table.ts"
           ]
         }

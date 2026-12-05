@@ -31,6 +31,131 @@
       ]
     }
   ],
+  "icon": [
+    {
+      "label": "Props of Icon",
+      "rows": [
+        {
+          "name": "name",
+          "type": "string",
+          "text": "A lucide icon in kebab-case, brand:<slug> for a logo that ships, or brand:custom/<name> for your own.",
+          "default": "required"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "text": "Give the icon a name when it stands alone. The icon then has role=\"img\" and that name, and a brand logo also carries it as a <title>, which a browser shows on hover. Without it the icon is decorative and hidden from assistive technology, because the text next to it already names the brand."
+        },
+        {
+          "name": "brands",
+          "type": "Record<string, BrandGlyph>",
+          "text": "The custom logos of the site, by icon value. The page passes them in: the component reads no files."
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "text": "The width and the height of the icon, in pixels.",
+          "default": "24"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "text": "The color of the icon. A lucide icon strokes with it and a brand logo fills with it. Without it the icon takes the color of the text."
+        },
+        {
+          "name": "strokeWidth",
+          "type": "number",
+          "text": "The width of the stroke of a lucide icon, 2 without it. It means nothing on a brand logo, which is a filled shape."
+        },
+        {
+          "name": "absoluteStrokeWidth",
+          "type": "boolean",
+          "text": "Keep the stroke at its width whatever the size of the icon. It means nothing on a brand logo.",
+          "allowed": "true, false"
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the <svg>."
+        }
+      ]
+    }
+  ],
+  "section-header": [
+    {
+      "label": "Props of SectionHeader",
+      "rows": [
+        {
+          "name": "as",
+          "type": "string",
+          "text": "The heading element. Use \"h1\" for the heading that names the page.",
+          "allowed": "\"h2\", \"h1\"",
+          "default": "\"h2\""
+        },
+        {
+          "name": "eyebrow",
+          "type": "string",
+          "text": "A short line in mono type over the heading."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "text": "The heading.",
+          "default": "required"
+        },
+        {
+          "name": "lede",
+          "type": "string",
+          "text": "A sentence under the heading."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the wrapper."
+        },
+        {
+          "name": "children",
+          "type": "slot",
+          "text": "An action, shown on the right of the text, or under it on a phone."
+        }
+      ]
+    }
+  ],
+  "stat-row": [
+    {
+      "label": "Props of StatRow",
+      "rows": [
+        {
+          "name": "stats",
+          "type": "readonly StatItem[]",
+          "text": "Two to five items. A different count throws.",
+          "default": "required"
+        }
+      ]
+    },
+    {
+      "label": "Fields of StatItem",
+      "rows": [
+        {
+          "name": "value",
+          "type": "string",
+          "text": "The number, or any short text. A long one wraps inside its card.",
+          "default": "required"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "text": "What the value counts.",
+          "default": "required"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "text": "A line under the value, for the unit or the period."
+        }
+      ]
+    }
+  ],
   "source-to-html": [
     {
       "label": "Props of SourceToHtmlTabs",
@@ -46,6 +171,133 @@
           "type": "string",
           "text": "The start of the ids of the tabs and the panels. It must be the one that SourceToHtml was given.",
           "default": "\"source-to-html\""
+        }
+      ]
+    }
+  ],
+  "flow-diagram": [
+    {
+      "label": "Props of FlowDiagram",
+      "rows": [
+        {
+          "name": "steps",
+          "type": "readonly FlowStep[]",
+          "text": "The steps, in order.",
+          "default": "required"
+        }
+      ]
+    },
+    {
+      "label": "Fields of FlowStep",
+      "rows": [
+        {
+          "name": "label",
+          "type": "string",
+          "text": "The phase, in mono capitals over the step.",
+          "default": "required"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "text": "The name of the step.",
+          "default": "required"
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "text": "A short line under the title."
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "text": "A command, in a mono pill under the step."
+        }
+      ]
+    }
+  ],
+  "reference-table": [
+    {
+      "label": "Props of ReferenceTable",
+      "rows": [
+        {
+          "name": "label",
+          "type": "string",
+          "text": "What the table lists, for example Keys of the search group. It names the scrollable region.",
+          "default": "required"
+        },
+        {
+          "name": "rows",
+          "type": "readonly ReferenceRow[]",
+          "text": "The rows, in the order shown.",
+          "default": "required"
+        }
+      ]
+    },
+    {
+      "label": "Fields of ReferenceRow",
+      "rows": [
+        {
+          "name": "name",
+          "type": "string",
+          "text": "The name, written in code: a config key, an option, a flag.",
+          "default": "required"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "text": "The type, as a short text.",
+          "default": "required"
+        },
+        {
+          "name": "default",
+          "type": "string",
+          "text": "The default, or a word such as required. Optional, a row without one shows a dash."
+        },
+        {
+          "name": "allowed",
+          "type": "string",
+          "text": "The values the name accepts. Optional, a row without them shows a dash."
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "text": "What the name does.",
+          "default": "required"
+        }
+      ]
+    }
+  ],
+  "command-table": [
+    {
+      "label": "Props of CommandTable",
+      "rows": [
+        {
+          "name": "rows",
+          "type": "readonly CommandRow[]",
+          "text": "The commands, in the order shown.",
+          "default": "required"
+        }
+      ]
+    },
+    {
+      "label": "Fields of CommandRow",
+      "rows": [
+        {
+          "name": "command",
+          "type": "string",
+          "text": "The command, in code.",
+          "default": "required"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "text": "What it does.",
+          "default": "required"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "text": "More detail, shown from the lg breakpoint up."
         }
       ]
     }
@@ -69,6 +321,40 @@
           "name": "className",
           "type": "string",
           "text": "Classes added to the box."
+        }
+      ]
+    }
+  ],
+  "page-info": [
+    {
+      "label": "Props of PageInfo",
+      "rows": [
+        {
+          "name": "editUrl",
+          "type": "string",
+          "text": "The address of the source file on the repository host. Without it the link is left out."
+        },
+        {
+          "name": "updated",
+          "type": "PageUpdated",
+          "text": "The day of the last change. Without it the date is left out."
+        }
+      ]
+    },
+    {
+      "label": "Fields of PageUpdated",
+      "rows": [
+        {
+          "name": "datetime",
+          "type": "string",
+          "text": "The value of the datetime attribute, for example 2026-10-28.",
+          "default": "required"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "text": "The date as a reader sees it.",
+          "default": "required"
         }
       ]
     }
