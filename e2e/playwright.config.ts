@@ -10,6 +10,11 @@ const NAV_PORT = PORT + 2;
 // The site that the recipes of "Extending your site" are applied to, built by verify-package, is served on the one after that.
 const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
+// A recipe that adds a framework has a site of its own, built by verify-package (OWN_SITE_RECIPES in scripts/recipes.mjs).
+const VUE_PORT = PORT + 5;
+const SVELTE_PORT = PORT + 6;
+// The site that has the Vue and the Svelte recipe together, with a page that has the three frameworks (COMBINATIONS in scripts/recipes.mjs).
+const THREE_PORT = PORT + 7;
 
 export default defineConfig({
   testDir: join(import.meta.dirname, "specs"),
@@ -61,6 +66,24 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/header-site --base /widget/ --port ${HEADER_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${HEADER_PORT}/widget/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/vue-site-repo/site/dist --base /vue-site/ --port ${VUE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${VUE_PORT}/vue-site/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/svelte-site-repo/site/dist --base /svelte-site/ --port ${SVELTE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${SVELTE_PORT}/svelte-site/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/three-site-repo/site/dist --base /three-site/ --port ${THREE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${THREE_PORT}/three-site/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

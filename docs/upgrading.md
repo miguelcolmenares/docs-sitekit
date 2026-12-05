@@ -73,6 +73,43 @@ diff site/src/styles/prose.css site/src/styles/prose.css.sitekit-new
 Your file is never overwritten in this case, so nothing is lost if you leave it for later. The lock keeps the old hash of that file,
 so the next upgrade finds the same conflict until your file is the new version.
 
+## A site with its own packages
+
+A site that adds a framework, such as the two packages of [Use a Vue component](./extend-vue-island.md) or of
+[Use a Svelte component](./extend-svelte-island.md), has edited three files of the kit: `package.json` and `package-lock.json`, which now
+list the packages, and `astro.config.ts`, which has the integration (`vue()` or `svelte()`) and, if you added one, a `resolve.extensions`.
+The upgrade compares them like any other file, and none of the packages, the `.vue` and `.svelte` files or the pages you added is ever
+removed or edited: they are not in the kit's list of files. A site with both frameworks is the same case: the same three files, with both
+packages and both integrations in them.
+
+| What the kit did to the file since your lock | What the report shows                           | What you do                                  |
+| -------------------------------------------- | ----------------------------------------------- | -------------------------------------------- |
+| Nothing                                      | `=` kept, and no `.sitekit-new` file            | Nothing. Your packages and integration stay. |
+| Changed it                                   | `!` to merge, with `file.sitekit-new` beside it | Merge it by hand, as below.                  |
+
+The kit changes `package.json` often, because its dependencies are bumped, so expect the manifest and the lock in the second row at many
+upgrades. Your file is not touched, so the site builds as it did while you decide.
+
+To merge:
+
+1. Compare the manifest with the kit's version and bring the changed ranges into yours. Keep the packages you added.
+
+   ```bash
+   diff site/package.json site/package.json.sitekit-new
+   ```
+
+2. Do the same for `site/astro.config.ts`: keep the `import` and the integration (`vue()`, `svelte()`) in `integrations`, and any
+   `resolve.extensions`, and bring in what the kit changed.
+3. **Do not merge the lock by hand.** Delete `package-lock.json.sitekit-new`, then run `npm install` in `site/`. It writes a lock for the
+   manifest you merged, with your packages and the kit's new ranges. `npm install` comes after the merge of `package.json`, not before.
+4. Delete the other `.sitekit-new` files, run `npm run check` and `npm run build` in `site/`, and run `npx docs-sitekit check`.
+
+Because your two manifests and your `astro.config.ts` will not become the kit's version, the lock keeps their old hashes, and the next
+upgrade lists the three files again and writes new `.sitekit-new` copies, also when the kit changed nothing since your merge. That is
+safe, nothing is lost, and the copies are the ones to delete again. Merging the dependency lists inside the upgrade is not done.
+
+`sitekit check` does not read the `.sitekit-new` files and does not care about the packages of the site.
+
 ## A file the kit renamed
 
 From 0.3.0 every file of the kit has a lowercase kebab-case name: `SiteHeader.astro` is `site-header.astro`, and `buildDocuments.ts` is
@@ -146,7 +183,7 @@ files of that feature.
 
 `package.json` and `package-lock.json` are compared like any other file, with the name and description your site already has, so the
 name is not a change. If the kit changed the dependencies and you did not edit those files, they are replaced and you run
-`npm install` in the site folder.
+`npm install` in the site folder. If you added packages of your own, see [A site with its own packages](#a-site-with-its-own-packages).
 
 ## After the upgrade
 

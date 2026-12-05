@@ -9,6 +9,14 @@
 // This script fills what is between them with a code block that has the file as its title and the text of the fixture
 // in e2e/recipes/<recipe>/<file>. A file that ends in `.diff` is shown as a diff, titled with the file it changes.
 //
+// A recipe that declares packages (packages.json) has a second marker for the install command:
+//
+//   <!-- recipe-install: vue-island -->
+//   <!-- /recipe-install -->
+//
+// It is filled (and wrapped in the prettier comments, like a file) with `npm install <name>@<range> ...`, one package for each one declared, so a page cannot name other packages
+// than the ones the test installed. A recipe with no packages.json fails the script.
+//
 //   node scripts/build-recipe-docs.mjs            write the pages
 //   node scripts/build-recipe-docs.mjs --check    fail when a page is out of date, and write nothing
 //
@@ -18,7 +26,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { recipeFiles } from "./recipes.mjs";
+import { SITE_FOLDER, declaredPackages, recipeFiles } from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const DOCS = join(ROOT, "docs");
@@ -36,6 +44,8 @@ const LANGUAGES = {
   diff: "diff",
   html: "html",
   php: "php",
+  svelte: "svelte",
+  vue: "vue",
 };
 
 // Prettier would format the code inside the fence and the page would no longer equal the file, so the block is wrapped in
@@ -43,6 +53,9 @@ const LANGUAGES = {
 const IGNORE = ["<!-- prettier-ignore-start -->", "<!-- prettier-ignore-end -->"];
 const MARKER =
   /(?:<!-- prettier-ignore-start -->\n)?<!-- recipe-file: (\S+) (\S+) -->\n[\s\S]*?<!-- \/recipe-file -->(?:\n<!-- prettier-ignore-end -->)?/g;
+
+const INSTALL_MARKER =
+  /(?:<!-- prettier-ignore-start -->\n)?<!-- recipe-install: (\S+) -->\n[\s\S]*?<!-- \/recipe-install -->(?:\n<!-- prettier-ignore-end -->)?/g;
 
 /** The block that goes between the two comments: a fence longer than any run of backticks in the text. */
 export function renderFile(recipe, path) {
@@ -73,9 +86,33 @@ export function renderFile(recipe, path) {
   ].join("\n");
 }
 
+/**
+ * The install command of a recipe, in a `bash` block, from the packages it declares. It runs in the folder of the site, so the
+ * block says so, and it is the same set of packages and ranges that `applyRecipe` installs.
+ */
+export function renderInstall(recipe) {
+  const packages = Object.entries(declaredPackages(recipe));
+  if (packages.length === 0) {
+    throw new Error(`Recipe "${recipe}" declares no packages, so it has no install command.`);
+  }
+  const command = `npm install ${packages.map(([name, range]) => `${name}@${range}`).join(" ")}`;
+  return [
+    IGNORE[0],
+    `<!-- recipe-install: ${recipe} -->`,
+    "```bash",
+    `cd ${SITE_FOLDER}`,
+    command,
+    "```",
+    "<!-- /recipe-install -->",
+    IGNORE[1],
+  ].join("\n");
+}
+
 /** A page with every marker filled. */
 export function fillPage(markdown) {
-  return markdown.replace(MARKER, (_, recipe, path) => renderFile(recipe, path));
+  return markdown
+    .replace(MARKER, (_, recipe, path) => renderFile(recipe, path))
+    .replace(INSTALL_MARKER, (_, recipe) => renderInstall(recipe));
 }
 
 /** The markers of a page: which recipe and which file. */
@@ -83,11 +120,19 @@ export function markersOf(markdown) {
   return [...markdown.matchAll(MARKER)].map((match) => ({ recipe: match[1], path: match[2] }));
 }
 
+/** The recipes whose install command a page shows, one entry for each marker. */
+export function installMarkersOf(markdown) {
+  return [...markdown.matchAll(INSTALL_MARKER)].map((match) => match[1]);
+}
+
 /** The pages of docs/ that have a marker. */
 export function pagesWithMarkers(docs = DOCS) {
   return readdirSync(docs)
     .filter((name) => name.endsWith(".md"))
-    .filter((name) => markersOf(readFileSync(join(docs, name), "utf8")).length > 0);
+    .filter((name) => {
+      const text = readFileSync(join(docs, name), "utf8");
+      return markersOf(text).length > 0 || installMarkersOf(text).length > 0;
+    });
 }
 
 function main(argv) {
