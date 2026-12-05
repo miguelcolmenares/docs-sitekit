@@ -16,8 +16,10 @@ interface Props {
   collectionLabel: string;
   collectionHref: string;
   homeHref: string;
+  /** Whether the docs menu is open for a visitor who has not chosen: `collections[].menu`. A missing value is "shown". */
+  menu?: "shown" | "hidden";
 }
-const { doc, html, headings, siblings, collectionLabel, collectionHref, homeHref } = Astro.props;
+const { doc, html, headings, siblings, collectionLabel, collectionHref, homeHref, menu = "shown" } = Astro.props;
 const index = siblings.findIndex((sibling) => sibling.route === doc.route);
 const previous = index > 0 ? siblings[index - 1] : undefined;
 const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : undefined;
@@ -49,20 +51,23 @@ const sidebarButton =
 <BaseLayout title={doc.title} description={doc.description || undefined}>
   <Fragment slot="head">
     <!-- Before the first paint: the sidebars that the reader hid on this site, from the choice kept in the browser. -->
+    <!-- With no choice yet the docs menu follows the default of the collection (menuStartsHidden in docs-page.js). -->
+    <!-- Without JavaScript nothing is hidden: both sidebars are shown. -->
     <!-- The sidebars and "On this page" are in a file of their own, loaded after the page with defer. -->
     <script is:inline type="module" src={href("docs-page.js")} defer></script>
-    <script is:inline define:vars={{ hasToc }}>
+    <script is:inline define:vars={{ hasToc, menu }}>
       (function () {
         var root = document.documentElement;
-        function hidden(name) {
+        function stored(name) {
           try {
-            return localStorage.getItem("docs-" + name) === "hidden";
+            return localStorage.getItem("docs-" + name);
           } catch (error) {
-            return false;
+            return null;
           }
         }
-        if (hidden("menu")) root.setAttribute("data-docs-menu", "hidden");
-        if (hasToc && hidden("toc")) root.setAttribute("data-docs-toc", "hidden");
+        var choice = stored("menu");
+        if (choice === "hidden" || (choice !== "shown" && menu === "hidden")) root.setAttribute("data-docs-menu", "hidden");
+        if (hasToc && stored("toc") === "hidden") root.setAttribute("data-docs-toc", "hidden");
       })();
     </script>
   </Fragment>

@@ -28,7 +28,7 @@ export async function getStaticPaths() {
 }
 
 const { collection, documents, doc, html, headings } = Astro.props as {
-  collection: { id: string; label: string; lede?: string };
+  collection: { id: string; label: string; lede?: string; menu: "shown" | "hidden" };
   documents: Document[];
   doc?: Document;
   html?: string;
@@ -47,6 +47,7 @@ const Layout = (collection && layouts[`../../presentation/layouts/collections/${
       headings={headings ?? []}
       siblings={documents}
       collectionLabel={collection.label}
+      menu={collection.menu}
       collectionHref={href(`${collection.id}/`)}
       homeHref={href("")}
     />

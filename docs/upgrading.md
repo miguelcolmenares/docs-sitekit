@@ -169,6 +169,16 @@ in `sitekit.config.json`, and a group without one shows `file-text`. Add the key
 A site that edited `collection-index.astro` keeps its file, with the badge and the hint, and gets the new one as `collection-index.astro.sitekit-new`. Merge the `icon`, `brands` and `tiles` props of
 `ItemCard` and `CardGrid` into your file, or leave it as it is. `sitekit add item-card --force` restores the card and brings the icon files.
 
+## The default of the docs menu
+
+The `menu` key of a collection (`"shown"` or `"hidden"`, see [Options: navigation and collections](./options-navigation.md#a-docs-menu-that-starts-hidden)) is optional, and a site that has no key reads it as `"shown"`, so the upgrade does not write one and the site looks as before. Three files carry the setting:
+
+- `site/src/presentation/layouts/doc-page.astro`, which reads the default in the script of the head,
+- `site/src/pages/[collection]/[...slug].astro`, which passes the `menu` of the collection to the layout, and
+- `site/public/docs-page.js`, which saves `"shown"` as well as `"hidden"` when the visitor presses the button.
+
+A site that did not edit them gets the new versions. A site that did has a `.sitekit-new` copy of each: bring over the `menu` prop and the lines of the head script (`doc-page.astro`), the `menu={collection.menu}` line (the route) and the `choiceValue` function (`docs-page.js`). Upgrade before you set `"menu": "hidden"`: the older files do not know the key, and the older schema fails the build on it. A layout of your own in `layouts/collections/` that draws `DocPage` with `{...page}` passes the setting on, and one that lists the props one by one needs `menu={page.menu}`.
+
 ## What it never touches
 
 - **Your content.** `docs/`, `examples/`, `README.md` and `CHANGELOG.md` are not in the lock.

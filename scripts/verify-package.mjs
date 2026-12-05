@@ -1275,6 +1275,10 @@ withLinks.nav = [
   { label: "Contact", href: "mailto:team@widget.example" },
   { label: "Top", href: "#main" },
 ];
+// The tutorials collection starts without the docs menu in this build (`collections[].menu`), and the others keep it.
+// e2e/specs/docs-menu-default.spec.ts drives both from the cold visit, the saved "shown" and the saved "hidden".
+assert(withLinks.collections[1]?.id === "tutorials", "the second collection is not tutorials");
+withLinks.collections[1].menu = "hidden";
 // A picture of the owner's own, as an address: the page names this address.
 withLinks.site.image = "https://cdn.widget.example/card.png";
 withLinks.footer = {
@@ -1299,6 +1303,24 @@ try {
 } finally {
   writeFileSync(configPath, savedConfig);
 }
+check(
+  "a collection with menu hidden gives its pages the default in the head script, and the others shown",
+  () => {
+    const menuOf = (route) => {
+      const html = readFileSync(join(NAV_SITE, route, "index.html"), "utf8");
+      return /const menu = "(shown|hidden)";/.exec(html)?.[1];
+    };
+    assert(
+      menuOf("tutorials/first-steps") === "hidden",
+      `tutorials: ${menuOf("tutorials/first-steps")}`,
+    );
+    assert(menuOf("docs/guide") === "shown", `docs: ${menuOf("docs/guide")}`);
+    assert(menuOf("changelog") === "shown", `changelog: ${menuOf("changelog")}`);
+    // The index of a collection has no sidebar, so it has no script for one.
+    const index = readFileSync(join(NAV_SITE, "tutorials", "index.html"), "utf8");
+    assert(!/const menu = /.test(index), "the index of a collection carries the menu script");
+  },
+);
 check("a site with site.image links that picture, with a large card", () => {
   const html = readFileSync(join(NAV_SITE, "index.html"), "utf8");
   assert(

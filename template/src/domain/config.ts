@@ -133,6 +133,16 @@ const collection = z.strictObject({
     .describe(
       "Headings that sort the pages of the collection. When there is any group, every page must be in one.",
     ),
+  /**
+   * Whether the docs menu of this collection is open for a visitor who has not chosen. Optional, and a missing key
+   * is "shown": the layout reads it so, which keeps a config written before the key unchanged.
+   */
+  menu: z
+    .enum(["shown", "hidden"])
+    .optional()
+    .describe(
+      "Whether the docs menu on the left of a page of this collection is `shown` (when the key is missing) or `hidden` for a visitor who has not chosen yet. A choice the visitor made with the button wins, on every page of the site. Without JavaScript the menu is always shown.",
+    ),
 });
 
 /**
