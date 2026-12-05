@@ -12,3 +12,4 @@ docs/configuration.md
 template/src/examples/props.json
 template/src/examples/host/preview-theme.css
 template/src/examples/props.vue.json
+template/src/examples/props.svelte.json

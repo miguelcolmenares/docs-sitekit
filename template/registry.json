@@ -68,6 +68,12 @@
             "src/presentation/components/site/tone-badge.vue",
             "src/presentation/components/site/tone-badge.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/tone-badge.svelte",
+            "src/presentation/components/site/tone-badge.ts"
+          ]
         }
       }
     },

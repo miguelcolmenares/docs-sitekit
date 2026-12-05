@@ -37,10 +37,16 @@ export interface PageSpec {
    * component that has a Vue version lists them. They are built into `props.vue.json`, next to `props.json`.
    */
   vue?: readonly TableSpec[];
+  /**
+   * The tables of the same component written in Svelte, read from its `.svelte` file in `template/flavors/svelte/`,
+   * where a prop of the type `Snippet` is a slot. They are built into `props.svelte.json`.
+   */
+  svelte?: readonly TableSpec[];
 }
 
 const SITE = "src/presentation/components/site";
 const VUE_SITE = "flavors/vue/src/presentation/components/site";
+const SVELTE_SITE = "flavors/svelte/src/presentation/components/site";
 const props = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "props" });
 const fields = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "fields" });
 
@@ -81,6 +87,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "ToneBadge",
     tables: [props(`${SITE}/tone-badge.tsx`, "ToneBadge")],
     vue: [props(`${VUE_SITE}/tone-badge.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/tone-badge.svelte`, "Props")],
     variants: [
       {
         id: "tones",

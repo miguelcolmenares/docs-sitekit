@@ -4,9 +4,82 @@ import { dirname, join, relative } from "node:path";
 const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE = join(ROOT, "template");
 const SRC = join(TEMPLATE, "src");
-const VUE = join(TEMPLATE, "flavors", "vue");
-const VUE_SRC = join(VUE, "src");
-const VUE_SITE = join(VUE_SRC, "presentation", "components", "site");
+const SITE_PATH = ["src", "presentation", "components", "site"];
+
+/**
+ * The flavors that the template has. `extension` is the file of a component, and `importLine` and `call` are what the
+ * flavor adds to `astro.config.ts`. `packages` are the two packages of `flavor.json`.
+ */
+const FLAVORS = {
+  vue: {
+    extension: ".vue",
+    importLine: 'import vue from "@astrojs/vue";\n',
+    call: "vue()",
+    packages: ["@astrojs/vue", "@lucide/vue", "vue"],
+  },
+  svelte: {
+    extension: ".svelte",
+    importLine: 'import svelte from "@astrojs/svelte";\n',
+    call: "svelte()",
+    packages: ["@astrojs/svelte", "svelte"],
+  },
+} as const;
+type FlavorName = keyof typeof FLAVORS;
+const NAMES = Object.keys(FLAVORS) as FlavorName[];
+const folderOf = (name: FlavorName) => join(TEMPLATE, "flavors", name);
+const srcOf = (name: FlavorName) => join(folderOf(name), "src");
+const siteOf = (name: FlavorName) => join(folderOf(name), ...SITE_PATH);
+
+/**
+ * The components with a `.tsx` file that a flavor has not ported yet, which each task of the plans shortens. The shadcn
+ * primitives that no file of the site imports stay on every list (not in scope of the plans #129 and #142).
+ */
+const REACT_ONLY: Record<FlavorName, string[]> = {
+  vue: [
+    "badge",
+    "breadcrumb",
+    "breadcrumbs",
+    "button",
+    "callout",
+    "card",
+    "feature-grid",
+    "item-card",
+    "separator",
+    "sheet",
+    "side-card",
+    "site-footer",
+    "tabs",
+    "tooltip",
+  ],
+  svelte: [
+    "badge",
+    "breadcrumb",
+    "breadcrumbs",
+    "button",
+    "callout",
+    "card",
+    "command-box",
+    "command-table",
+    "feature-grid",
+    "flow-diagram",
+    "icon",
+    "item-card",
+    "page-info",
+    "reference-table",
+    "section-header",
+    "separator",
+    "sheet",
+    "side-card",
+    "site-footer",
+    "source-to-html",
+    "stat-row",
+    "tabs",
+    "tooltip",
+  ],
+};
+
+const VUE_SRC = srcOf("vue");
+const VUE_SITE = siteOf("vue");
 
 const read = (file: string) => readFileSync(file, "utf8");
 const files = (dir: string): string[] =>
@@ -25,12 +98,13 @@ const registry = JSON.parse(read(join(TEMPLATE, "registry.json"))) as {
 const manifest = JSON.parse(read(join(TEMPLATE, "package.json"))) as {
   dependencies: Record<string, string>;
 };
-const flavor = JSON.parse(read(join(VUE, "flavor.json"))) as {
-  name: string;
-  dependencies: Record<string, string>;
-};
+const flavorJson = (name: FlavorName) =>
+  JSON.parse(read(join(folderOf(name), "flavor.json"))) as {
+    name: string;
+    dependencies: Record<string, string>;
+  };
 
-/** The packages that a React site carries and a Vue one must not: React, its renderer, Radix and lucide for React. */
+/** The packages that a React site carries and a flavor must not: React, its renderer, Radix and lucide for React. */
 const REACT_FAMILY =
   /^(react|react\/.+|react-dom|react-dom\/.+|radix-ui|@radix-ui\/.+|@astrojs\/react|lucide-react)$/;
 
@@ -42,9 +116,9 @@ function packageOf(specifier: string): string | undefined {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
-/** The text a file holds that a bundler reads: the script blocks of a `.vue` file, or the whole of a `.ts` file. */
+/** The text a file holds that a bundler reads: the script blocks of a `.vue` or `.svelte` file, or the whole of a `.ts` file. */
 const codeOf = (file: string, source: string) =>
-  file.endsWith(".vue")
+  /\.(vue|svelte)$/.test(file)
     ? [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n")
     : source;
 
@@ -61,15 +135,16 @@ function valueSpecifiers(file: string): string[] {
  * `@/` is looked for in the `src` of the flavor first, because the flavor's files are copied over the site's `src`.
  */
 function resolveLocal(from: string, specifier: string): string | undefined {
+  const own = NAMES.filter((name) => from.startsWith(`${folderOf(name)}/`));
   const bases = specifier.startsWith("@/")
-    ? [join(VUE_SRC, specifier.slice(2)), join(SRC, specifier.slice(2))]
+    ? [...own.map((name) => join(srcOf(name), specifier.slice(2))), join(SRC, specifier.slice(2))]
     : specifier.startsWith(".")
       ? [join(dirname(from), specifier)]
       : [];
   if (bases.length === 0) return undefined;
   const found = bases
     .flatMap((base) =>
-      ["", ".ts", ".vue", ".tsx", "/index.ts"].map((extension) => `${base}${extension}`),
+      ["", ".ts", ".vue", ".svelte", ".tsx", "/index.ts"].map((extension) => `${base}${extension}`),
     )
     .find((candidate) => existsSync(candidate) && !readdirOrNull(candidate));
   if (!found)
@@ -101,22 +176,25 @@ function closureOf(entry: string): { packages: string[]; files: string[] } {
   return { packages: [...packages].sort(), files: [...seen].map((file) => relative(ROOT, file)) };
 }
 
-describe("the Vue flavor, in template/flavors/vue", () => {
-  const entries = Object.entries(registry.components).filter(([, entry]) => entry.flavors?.vue);
-  const listed = entries.flatMap(([, entry]) => entry.flavors!.vue!.files);
+describe.each(NAMES)("the %s flavor, in template/flavors/<name>", (name) => {
+  const { extension, importLine, call, packages } = FLAVORS[name];
+  const flavor = flavorJson(name);
+  const folder = folderOf(name);
+  const entries = Object.entries(registry.components).filter(([, entry]) => entry.flavors?.[name]);
+  const listed = entries.flatMap(([, entry]) => entry.flavors![name]!.files);
 
-  it("is described by a flavor.json that names it and adds only Vue, its Astro integration and its icons", () => {
-    expect(flavor.name).toBe("vue");
-    expect(Object.keys(flavor.dependencies).sort()).toEqual(["@astrojs/vue", "@lucide/vue", "vue"]);
+  it("is described by a flavor.json that names it and adds only its framework, its Astro integration and its icons", () => {
+    expect(flavor.name).toBe(name);
+    expect(Object.keys(flavor.dependencies).sort()).toEqual([...packages]);
     for (const version of Object.values(flavor.dependencies)) expect(version).toMatch(/^\^\d/);
   });
 
   it("lists in the registry every file of its `src`, components and helpers, and every file it lists exists", () => {
-    const shipped = files(VUE_SRC)
+    const shipped = files(srcOf(name))
       .filter((file) => !file.endsWith(".DS_Store"))
-      .map((file) => relative(VUE, file));
+      .map((file) => relative(folder, file));
     expect(shipped.sort()).toEqual([...listed].sort());
-    for (const file of listed) expect(existsSync(join(VUE, file))).toBe(true);
+    for (const file of listed) expect(existsSync(join(folder, file))).toBe(true);
   });
 
   it("gives a component the same `requires` as its React version: they are the same entry", () => {
@@ -134,37 +212,21 @@ describe("the Vue flavor, in template/flavors/vue", () => {
   it("lists the components that are React only in it, which each task of the plan shortens", () => {
     const reactOnly = Object.entries(registry.components)
       .filter(
-        ([, entry]) => entry.files.some((file) => file.endsWith(".tsx")) && !entry.flavors?.vue,
+        ([, entry]) => entry.files.some((file) => file.endsWith(".tsx")) && !entry.flavors?.[name],
       )
       .map(([name]) => name);
-    // The six shadcn primitives that no file of the site imports stay on this list (not in scope of the plan #129).
-    expect(reactOnly.sort()).toEqual([
-      "badge",
-      "breadcrumb",
-      "breadcrumbs",
-      "button",
-      "callout",
-      "card",
-      "feature-grid",
-      "item-card",
-      "separator",
-      "sheet",
-      "side-card",
-      "site-footer",
-      "tabs",
-      "tooltip",
-    ]);
+    expect(reactOnly.sort()).toEqual(REACT_ONLY[name]);
   });
 
-  it("keeps a component's React files and its Vue files apart: no path is in both", () => {
+  it("keeps a component's React files and its flavor files apart: no path is in both", () => {
     for (const [, entry] of entries) {
-      expect(entry.files.filter((file) => entry.flavors!.vue!.files.includes(file))).toEqual([]);
+      expect(entry.files.filter((file) => entry.flavors![name]!.files.includes(file))).toEqual([]);
     }
   });
 
   it("imports no React, no Radix, no lucide for React and no `.tsx` file, whatever the file imports in turn", () => {
     for (const file of listed) {
-      const { packages, files: reached } = closureOf(join(VUE, file));
+      const { packages, files: reached } = closureOf(join(folder, file));
       expect({ file, react: packages.filter((pkg) => REACT_FAMILY.test(pkg)) }).toEqual({
         file,
         react: [],
@@ -183,62 +245,88 @@ describe("the Vue flavor, in template/flavors/vue", () => {
     ]);
     const missing: string[] = [];
     for (const file of listed) {
-      for (const pkg of closureOf(join(VUE, file)).packages) {
+      for (const pkg of closureOf(join(folder, file)).packages) {
         if (!declared.has(pkg) && pkg !== "astro") missing.push(`${file}: ${pkg}`);
       }
     }
     expect(missing).toEqual([]);
   });
 
-  it("keeps the astro.config.ts of the template, plus the Vue integration", () => {
-    const own = read(join(VUE, "astro.config.ts"));
-    const withoutVue = own
-      .replace('import vue from "@astrojs/vue";\n', "")
-      .replace("integrations: [react(), vue(),", "integrations: [react(),");
-    expect(withoutVue).toBe(read(join(TEMPLATE, "astro.config.ts")));
-    expect(own).toMatch(/integrations: \[react\(\), vue\(\), /);
+  it("keeps the astro.config.ts of the template, plus its integration and nothing else", () => {
+    const own = read(join(folder, "astro.config.ts"));
+    const without = own
+      .replace(importLine, "")
+      .replace(`integrations: [react(), ${call},`, "integrations: [react(),");
+    expect(without).toBe(read(join(TEMPLATE, "astro.config.ts")));
+    expect(own).toContain(`integrations: [react(), ${call}, `);
     // No `resolve.extensions`: a component is reached through the `.ts` that names it, which Vite resolves by itself.
     expect(own).not.toMatch(/extensions/);
   });
+
+  it("holds files of its own framework only: no file of another flavor, no `.tsx`", () => {
+    const others = NAMES.filter((other) => other !== name).map((other) => FLAVORS[other].extension);
+    const shipped = files(siteOf(name)).filter((file) => !file.endsWith(".DS_Store"));
+    expect(shipped.filter((file) => others.some((other) => file.endsWith(other)))).toEqual([]);
+    expect(shipped.filter((file) => !file.endsWith(".ts") && !file.endsWith(extension))).toEqual(
+      [],
+    );
+  });
 });
 
-describe("ToneBadge in Vue", () => {
-  const vue = read(join(VUE_SITE, "tone-badge.vue"));
-  const barrel = read(join(VUE_SITE, "tone-badge.ts"));
-  const react = read(join(SRC, "presentation", "components", "site", "tone-badge.tsx"));
+/** The class lists of the React ToneBadge: its quoted strings with a space or a dash, once imports and comments are out. */
+const reactToneBadge = read(join(SRC, "presentation", "components", "site", "tone-badge.tsx"));
+const reactLists = [
+  ...reactToneBadge
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*(import|export)\b.*$/gm, "")
+    .matchAll(/"([^"\n]*)"/g),
+]
+  .map((match) => match[1]!)
+  .filter((text) => /[ -]/.test(text));
 
-  /** The class lists of the React file: its quoted strings with a space or a dash, once imports and comments are out. */
-  const reactLists = [
-    ...react
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*(import|export)\b.*$/gm, "")
-      .matchAll(/"([^"\n]*)"/g),
-  ]
-    .map((match) => match[1]!)
-    .filter((text) => /[ -]/.test(text));
+/** The members of `type Tone = "a" | "b";` in a source. */
+const union = (source: string) =>
+  [...(/type Tone = ([^;]+);/.exec(source)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
+/** The keys of the tables of a tone, in the order of the source: the classes and then the dots. */
+const toneKeys = (source: string) =>
+  [...source.matchAll(/^\s+(neutral|brand|success|warn):/gm)].map((m) => m[1]);
+
+describe.each(NAMES)("ToneBadge in %s, what every flavor has in common", (name) => {
+  const { extension } = FLAVORS[name];
+  const component = read(join(siteOf(name), `tone-badge${extension}`));
+  const barrel = read(join(siteOf(name), "tone-badge.ts"));
 
   it("has the class lists of the React component, character for character", () => {
     expect(reactLists.length).toBe(10); // the base, four tones, four dots, and the dot itself
     for (const list of reactLists)
-      expect({ list, inVue: vue.includes(list) }).toEqual({ list, inVue: true });
+      expect({ list, inFlavor: component.includes(list) }).toEqual({ list, inFlavor: true });
   });
 
   it("has the four tones of the domain and of the React component", () => {
-    const union = (source: string) =>
-      [...(/type Tone = ([^;]+);/.exec(source)?.[1] ?? "").matchAll(/"(\w+)"/g)].map((m) => m[1]);
     const domain = union(read(join(SRC, "domain", "document.ts")));
     expect(domain).toEqual(["neutral", "brand", "success", "warn"]);
-    expect(union(vue)).toEqual(domain);
-    const keys = (source: string) =>
-      [...source.matchAll(/^\s+(neutral|brand|success|warn):/gm)].map((m) => m[1]);
-    expect(keys(react)).toEqual([...domain, ...domain]);
-    expect(keys(vue)).toEqual(keys(react));
+    expect(union(component)).toEqual(domain);
+    expect(toneKeys(reactToneBadge)).toEqual([...domain, ...domain]);
+    expect(toneKeys(component)).toEqual(toneKeys(reactToneBadge));
   });
 
   it("is reached by `{ ToneBadge }` from a path with no extension, through a `.ts` that re-exports it", () => {
-    expect(barrel).toMatch(/export \{ default as ToneBadge \} from "\.\/tone-badge\.vue";/);
+    expect(barrel).toContain(`export { default as ToneBadge } from "./tone-badge${extension}";`);
     expect(barrel).toMatch(/export type \{ Tone \} from "@\/domain";/);
   });
+
+  it("takes `className` as the React component does, so a layout passes it the same way", () => {
+    expect(component).toMatch(/\bclassName\?: string;/);
+    expect(component).toMatch(/cn\(toneClasses\(\{ tone \}\), className\)/);
+  });
+
+  it("chooses its status colors in this file only: the barrel names none", () => {
+    expect(barrel).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+  });
+});
+
+describe("ToneBadge in Vue", () => {
+  const vue = read(join(siteOf("vue"), "tone-badge.vue"));
 
   it("declares its props as `Props` and its slot as `Slots`, which the table of props reads", () => {
     expect(vue).toMatch(/<script setup lang="ts">/);
@@ -247,14 +335,32 @@ describe("ToneBadge in Vue", () => {
     expect(vue).toMatch(/interface Slots \{/);
     expect(vue).toMatch(/defineSlots<Slots>\(\)/);
   });
+});
 
-  it("takes `className` as the React component does, so a layout passes it the same way", () => {
-    expect(vue).toMatch(/\bclassName\?: string;/);
-    expect(vue).toMatch(/cn\(toneClasses\(\{ tone \}\), className\)/);
+describe("ToneBadge in Svelte", () => {
+  const svelte = read(join(siteOf("svelte"), "tone-badge.svelte"));
+
+  it("is written for Svelte 5: runes and snippets, and none of the Svelte 4 syntax", () => {
+    expect(svelte).toMatch(/<script lang="ts">/);
+    expect(svelte).toMatch(/\$props\(\)/);
+    expect(svelte).toMatch(/\{@render children\(\)\}/);
+    expect(svelte).not.toMatch(/\bexport let\b|<slot\b|\$:\s|\$\$props|\$\$restProps/);
   });
 
-  it("chooses its status colors in this file only: the barrel names none", () => {
-    expect(barrel).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+  it("declares its props as a typed `Props`, and its text as the `children` snippet, which the table of props reads", () => {
+    expect(svelte).toMatch(/interface Props \{/);
+    expect(svelte).toMatch(/\}: Props = \$props\(\);/);
+    expect(svelte).toMatch(/children: Snippet;/);
+    expect(svelte).toMatch(/import type \{ Snippet \} from "svelte";/);
+  });
+
+  it("draws no space between the dot and the text: Svelte keeps one as a text node, React has none", () => {
+    expect(svelte).toMatch(/\{\/if\}\{@render children\(\)\}<\/span>/);
+  });
+
+  it("needs no `svelte.config.js` and no style block of its own", () => {
+    expect(svelte).not.toMatch(/<style\b/);
+    expect(existsSync(join(folderOf("svelte"), "svelte.config.js"))).toBe(false);
   });
 });
 

@@ -1,0 +1,8 @@
+{
+  "name": "svelte",
+  "description": "The components of the site written in Svelte 5, rendered on the server by Astro.",
+  "dependencies": {
+    "svelte": "^5.60.2",
+    "@astrojs/svelte": "^9.1.6"
+  }
+}
