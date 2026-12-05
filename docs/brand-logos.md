@@ -34,6 +34,7 @@ A logo is drawn as an inline SVG, filled with `currentColor`. It takes the color
 | `brand:nextdotjs`   | Next.js      |
 | `brand:nodedotjs`   | Node.js      |
 | `brand:npm`         | npm          |
+| `brand:openvsx`     | OpenVSX      |
 | `brand:react`       | React        |
 | `brand:tailwindcss` | Tailwind CSS |
 | `brand:typescript`  | TypeScript   |
@@ -79,13 +80,12 @@ Colors in the file are ignored, the logo is drawn in the text color. You are res
 
 ## Logos of the package registries
 
-The kit does not ship a logo for the VS Code Marketplace or for Open VSX. The brands that ship come from Simple Icons, which has no logo for the VS Code Marketplace. It has one for Open VSX, which the kit does not ship yet. Add the logo of each registry as your own, from the brand guidelines of its owner, and use it as a custom logo. A footer with a link to each one:
+The kit ships the logo of Open VSX, `brand:openvsx`. Simple Icons has no logo for the VS Code Marketplace, so the kit does not ship one for it. Add the Marketplace logo as your own, from the brand guidelines of its owner, and use it as a custom logo. A footer with a link to each one:
 
 ```text
 site/
   brands/
     vscode-marketplace.svg
-    open-vsx.svg
 ```
 
 ```json title="sitekit.config.json"
@@ -101,7 +101,7 @@ site/
       {
         "label": "Open VSX",
         "href": "https://open-vsx.org/extension/acme/tool",
-        "icon": "brand:custom/open-vsx",
+        "icon": "brand:openvsx",
         "external": true
       }
     ]
@@ -115,7 +115,7 @@ The rules of [Your own logo](#your-own-logo) apply to each file. The logos belon
 
 - **AWS.** Its logo is governed by the AWS trademark guidelines and the Architecture Icons terms, and Simple Icons does not carry it. The kit ships no AWS mark. Download the official files from [the AWS Architecture Icons page](https://aws.amazon.com/architecture/icons/) and add the one you need as a custom logo.
 - **LinkedIn, Playwright and Visual Studio Code.** They are not in Simple Icons 16.39.0, the version the kit reads. Use a custom logo from the owner's brand page.
-- **The VS Code Marketplace and Open VSX.** Simple Icons 16.39.0 has no logo for the VS Code Marketplace. It has one for Open VSX, which the kit does not ship yet. See [Logos of the package registries](#logos-of-the-package-registries).
+- **The VS Code Marketplace.** Simple Icons 16.39.0 has no logo for it. Use a custom logo from the owner's brand page. See [Logos of the package registries](#logos-of-the-package-registries).
 - **PHP.** The logo is released by its author under CC BY-SA 4.0 ([php.net/download-logos](https://www.php.net/download-logos)), not CC0, so it is out of the default set.
 
 ## The licence gate

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **An icon tile on the cards of an index.** `ItemCard` takes an optional `icon`, a lucide icon or a brand logo, and draws a square tile at the left of the text, 56 px on a phone and 80 px from `md`. With a tile the description is cut to two lines, so the cards of a row have the same height, and the title wraps at 320 px. `CardGrid` takes `tiles`, two columns from `md` and three from `2xl` (1536 px), because at 1280 px three columns cut the descriptions. A group of a collection can set `icon` in `sitekit.config.json`, with the same values as the icon of a footer link, and a group without one shows `file-text`. The kit's own groups all have an icon. A card without `icon` is drawn as before, `item-card` now requires `icon`, and `sitekit upgrade` brings the files. See [Upgrading](docs/upgrading.md).
+- **The Open VSX logo, `brand:openvsx`.** Simple Icons 16.39.0 has the logo of Open VSX, so the kit ships it with the other brands and the footer example uses it. The logo is in the module and its notice is in `THIRD_PARTY_NOTICES.md`. The brand logos page no longer says that Open VSX has no logo. The VS Code Marketplace has none in Simple Icons, so it stays a custom logo. The kit ships 12 logos now.
 
 ### Changed
 

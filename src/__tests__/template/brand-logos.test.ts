@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
@@ -227,6 +228,17 @@ describe("Icon with a brand", () => {
     expect(html).toContain('fill="currentColor"');
     expect(html).toContain(`d="${findBrand("github")!.path}"`);
     expect(html).toContain('viewBox="0 0 24 24"');
+  });
+
+  it("draws Open VSX, which Simple Icons added in 16.39.0, and lists it in the notices", () => {
+    const html = render({ name: "brand:openvsx" });
+    expect(html).toMatch(/^<svg\b/);
+    expect(html).toContain(`d="${findBrand("openvsx")!.path}"`);
+    const notices = readFileSync(
+      join(__dirname, "..", "..", "..", "THIRD_PARTY_NOTICES.md"),
+      "utf8",
+    );
+    expect(notices).toMatch(/^\| OpenVSX +\| CC0-1\.0 \|$/m);
   });
 
   it("is hidden from assistive technology when the text next to it names the brand", () => {

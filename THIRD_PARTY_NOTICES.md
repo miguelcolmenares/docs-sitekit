@@ -52,6 +52,7 @@ The marks belong to their owners. Their use here is to name the product or servi
 | Next.js      | CC0-1.0 |
 | Node.js      | CC0-1.0 |
 | npm          | CC0-1.0 |
+| OpenVSX      | CC0-1.0 |
 | React        | CC0-1.0 |
 | Tailwind CSS | CC0-1.0 |
 | TypeScript   | CC0-1.0 |
