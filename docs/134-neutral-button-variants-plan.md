@@ -22,7 +22,7 @@ repeated in `docs/extend-tool-page.md`). A site with no React cannot import it, 
 ## Proposed changes
 
 1. `template/src/presentation/components/ui/button-variants.ts` with `buttonVariants`, `ButtonVariantProps` and a TSDoc comment on
-   every export. It is a normal file of ours, so the TSDoc check applies (the check excludes `button.tsx` only). The class list is
+   every export. The TSDoc check excludes `**/components/ui/**`, so it does not apply here, but every export has a comment anyway. The class list is
    copied byte for byte.
 2. `button.tsx` imports `buttonVariants` and `ButtonVariantProps` from `./button-variants`, drops `cva`, and exports `buttonVariants`
    again, so code that exists and `sitekit add button` keep working. The header of the file stays as shadcn writes it.

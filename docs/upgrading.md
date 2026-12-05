@@ -88,6 +88,21 @@ Imports inside the template now go through `@/`, which is the `src/` folder of t
 is `import { loadSite } from "@/infrastructure"`. A file of your own that imports a renamed file by its old name needs the new name. The
 build says which file and which import.
 
+## A helper that moved out of a React file
+
+From the next version after 0.5.0, `buttonVariants` is in `src/presentation/components/ui/button-variants.ts`, a file with no React in it. The
+`.astro` files of the kit import it from there, and `button.tsx` exports it again, so an import from `button` still works.
+
+- **A site that did not edit `button.tsx`** gets the new file added and `button.tsx` replaced, and the files of the kit that you did not edit
+  now import `button-variants`.
+- **A site that edited `button.tsx`** keeps its file, and the kit's version is next to it as `button.tsx.sitekit-new`. Your file still defines
+  and exports its own `buttonVariants`, so every import keeps working. `button-variants.ts` is added anyway. To use it, replace the
+  `buttonVariants` of your file with `export { buttonVariants } from "./button-variants"`, or merge the new version.
+- **An `.astro` file you edited** keeps its import from `button`, which still resolves. Change it to `button-variants` when you want a page
+  that loads no React file for a string of classes.
+
+`sitekit add button` writes both files.
+
 ## A rule added to global.css
 
 The kit gives every button the pointer with one rule in the base layer of `styles/global.css`, because Tailwind 4 no longer does. A site
