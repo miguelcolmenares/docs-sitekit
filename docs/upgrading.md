@@ -118,6 +118,20 @@ summary {
 }
 ```
 
+## A tile on the cards of an index
+
+An index of a collection with groups draws an icon tile on each card, with the icon of its group, and no badge or `Read` hint. A site that did not edit `collection-index.astro`
+and `item-card.tsx` gets this with `sitekit upgrade`, together with the files they need: `groups.ts`, `document.ts`, `config.ts` and the files of the `icon` component. The new
+prop `icon` of `ItemCard`, and `tiles` of `CardGrid`, are optional, so a call that does not use them draws the card as before. The cards keep their look until the group has an `icon`
+in `sitekit.config.json`, and a group without one shows `file-text`. Add the key to each group to choose:
+
+```json
+{ "name": "Start", "tone": "brand", "icon": "rocket", "items": ["getting-started"] }
+```
+
+A site that edited `collection-index.astro` keeps its file, with the badge and the hint, and gets the new one as `collection-index.astro.sitekit-new`. Merge the `icon`, `brands` and `tiles` props of
+`ItemCard` and `CardGrid` into your file, or leave it as it is. `sitekit add item-card --force` restores the card and brings the icon files.
+
 ## What it never touches
 
 - **Your content.** `docs/`, `examples/`, `README.md` and `CHANGELOG.md` are not in the lock.

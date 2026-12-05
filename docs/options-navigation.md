@@ -105,7 +105,7 @@ The flag is not a default. A web address without `external` opens in the same ta
 
 ## Collections and groups
 
-```json title="sitekit.config.json" {8-15}
+```json title="sitekit.config.json" {8-16}
 {
   "collections": [
     {
@@ -117,6 +117,7 @@ The flag is not a default. A web address without `external` opens in the same ta
         {
           "name": "Start",
           "tone": "brand",
+          "icon": "rocket",
           "items": ["getting-started", "upgrading"]
         },
         { "name": "Reference", "tone": "neutral", "items": ["configuration"] }
@@ -130,8 +131,9 @@ The flag is not a default. A web address without `external` opens in the same ta
 - **`id` and `label`.** The `id` is the route: this collection is at `/docs/`, and each page at `/docs/<page>/`. The `label` is the name in the menu and the title of the index page.
 - **`dir`** is the folder of markdown files, relative to the site folder. Every markdown file in it, at any depth, is a page. The slug of a page is its file name, so the item `getting-started` is `getting-started.md`.
 - **`lede`** is the sentence under the title of the index page, and under the heading of the collection on the home page. The home page lists the first six pages of each collection, with an `All docs` link to the index.
-- **`groups`** sort the pages. The index page of the collection has one section for each group, with its `name` as the heading, and every card carries the `name` in a badge. The sidebar of each page shows the name above the pages of the group. The order is the order of the config, for the groups and for the `items`, so the `order` of the frontmatter and the file names no longer sort the pages of this collection.
-- **`tone`** colors that badge. It takes `neutral`, `brand`, `success` or `warn`, and `neutral` is the default.
+- **`groups`** sort the pages. The index page of the collection has one section for each group, with its `name` as the heading, and every card has a tile with the `icon` of its group. The sidebar of each page shows the name above the pages of the group. The order is the order of the config, for the groups and for the `items`, so the `order` of the frontmatter and the file names no longer sort the pages of this collection.
+- **`icon`** is the icon in the tile of the cards of the group, the same value as the `icon` of a footer link: a lucide icon such as `rocket`, `brand:<slug>` or `brand:custom/<name>` (see [Brand logos](./brand-logos.md)). It is optional, and a group without one shows `file-text`. An icon that is not well formed, or a `brand:` slug that does not exist, fails the build with a message. One icon is for the whole group, so pick the one that says what the pages have in common. The index no longer repeats the name of the group in a badge or a `Read` hint on each card, because the heading above them already says it.
+- **`tone`** colors the badge of the card of this group on the home page, where there is no heading. It takes `neutral`, `brand`, `success` or `warn`, and `neutral` is the default.
 
 Groups are strict on purpose. When a collection has groups, a page that is in none of them fails the build: `faq, first-steps are in no group of "Docs". Add them to a group, or remove the groups to sort by name.` A group that names a page that does not exist fails too, and the message lists the pages there are. Without `groups`, the pages are in one list, sorted by the `order` of the frontmatter and then by file name.
 

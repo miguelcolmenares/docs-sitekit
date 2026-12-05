@@ -8,6 +8,8 @@ export type Tone = "neutral" | "brand" | "success" | "warn";
 export interface DocumentGroup {
   name: string;
   tone: Tone;
+  /** The icon of the group, as written in the config. Absent when the group has none. */
+  icon?: string;
 }
 
 /** A markdown file read from the repository, before it becomes a page. */

@@ -35,6 +35,213 @@ const tab = (block: Locator, name: "Preview" | "Code") => block.getByRole("tab",
 
 const STORY = PAGES.find((page) => page.name === "stat-row")!;
 
+// The index at /components/ is the collection index of the kit's own site: every group has an icon in the config, so
+// every card has the tile of its group. The checks run at the three phone widths, a tablet and a wide desktop.
+const INDEX_WIDTHS = [
+  { width: 320, columns: 1, tile: 56 },
+  { width: 360, columns: 1, tile: 56 },
+  { width: 390, columns: 1, tile: 56 },
+  { width: 768, columns: 2, tile: 80 },
+  { width: 1280, columns: 3, tile: 80 },
+] as const;
+const indexCards = (page: Page) => page.locator("main section a.group");
+
+test.describe("the cards of the index of the components", () => {
+  for (const { width, columns, tile } of INDEX_WIDTHS) {
+    test.describe(`${width} px wide`, () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test("does not scroll sideways, and the title and the tile do not overlap", async ({
+        page,
+      }) => {
+        await page.goto(`${BASE}/components/`);
+        expect(await overflow(page)).toBeLessThanOrEqual(0);
+        const count = await indexCards(page).count();
+        expect(count).toBe(PAGES.length);
+        const boxes = await indexCards(page).evaluateAll((cards) =>
+          cards.map((card) => {
+            const rect = (node: Element | null) => node!.getBoundingClientRect();
+            const tileBox = rect(card.querySelector('span[aria-hidden="true"]'));
+            const titleBox = rect(card.querySelector("h3"));
+            const cardBox = rect(card);
+            return {
+              tileRight: tileBox.right,
+              tileWidth: tileBox.width,
+              tileHeight: tileBox.height,
+              titleLeft: titleBox.left,
+              titleRight: titleBox.right,
+              cardRight: cardBox.right,
+              cardHeight: cardBox.height,
+            };
+          }),
+        );
+        for (const box of boxes) {
+          expect(box.tileRight).toBeLessThanOrEqual(box.titleLeft);
+          expect(box.titleRight).toBeLessThanOrEqual(box.cardRight);
+          expect(Math.round(box.tileWidth)).toBe(tile);
+          expect(Math.round(box.tileHeight)).toBe(tile);
+          expect(box.cardHeight).toBeGreaterThanOrEqual(44);
+        }
+      });
+
+      test(`has ${columns} column${columns > 1 ? "s" : ""}, and the cards of a row have the same height`, async ({
+        page,
+      }) => {
+        await page.goto(`${BASE}/components/`);
+        const rows = await page.locator("main section").evaluateAll((sections) =>
+          sections.map((section) =>
+            [...section.querySelectorAll("a.group")].map((card) => {
+              const box = card.getBoundingClientRect();
+              return { left: Math.round(box.left), top: Math.round(box.top), height: box.height };
+            }),
+          ),
+        );
+        for (const cards of rows) {
+          const lefts = new Set(cards.map((card) => card.left));
+          expect(lefts.size).toBe(Math.min(columns, cards.length));
+          const byRow = new Map<number, number[]>();
+          for (const card of cards)
+            byRow.set(card.top, [...(byRow.get(card.top) ?? []), card.height]);
+          for (const heights of byRow.values())
+            expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+        }
+      });
+
+      test("shows each description in two lines at most, with the whole text in the page", async ({
+        page,
+      }) => {
+        await page.goto(`${BASE}/components/`);
+        const lines = await indexCards(page).evaluateAll((cards) =>
+          cards.map((card) => {
+            const paragraph = card.querySelector("p")!;
+            const style = getComputedStyle(paragraph);
+            return {
+              lines: Math.round(
+                paragraph.getBoundingClientRect().height / parseFloat(style.lineHeight),
+              ),
+              text: paragraph.textContent!.trim(),
+              clamp: style.webkitLineClamp,
+            };
+          }),
+        );
+        for (const line of lines) {
+          expect(line.lines).toBeLessThanOrEqual(2);
+          expect(line.clamp).toBe("2");
+          expect(line.text.length).toBeGreaterThan(0);
+          expect(line.text.endsWith("…")).toBe(false); // the string is not cut in code
+        }
+      });
+    });
+  }
+
+  test("has no badge and no Read hint under the group headings", async ({ page }) => {
+    await page.goto(`${BASE}/components/`);
+    await expect(indexCards(page).getByText("Read", { exact: true })).toHaveCount(0);
+    for (const heading of await page.locator("main section h2").allTextContents()) {
+      await expect(
+        indexCards(page).getByText(heading, { exact: true }),
+        `the badge "${heading}"`,
+      ).toHaveCount(0);
+    }
+  });
+
+  test("shows the tiles without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL: OWN });
+    const page = await context.newPage();
+    await page.goto(`${BASE}/components/`);
+    await expect(indexCards(page).first().locator('span[aria-hidden="true"] svg')).toBeVisible();
+    expect(await indexCards(page).count()).toBe(PAGES.length);
+    await context.close();
+  });
+
+  test("gives each group its own icon, and the same icon to the cards of one group", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/components/`);
+    const icons = await page
+      .locator("main section")
+      .evaluateAll((sections) =>
+        sections.map((section) => [
+          ...new Set(
+            [...section.querySelectorAll("a.group span[aria-hidden] svg")].map((svg) =>
+              [...svg.classList].find((name) => name.startsWith("lucide-") && name.length > 7),
+            ),
+          ),
+        ]),
+      );
+    for (const group of icons) expect(group).toHaveLength(1);
+    const flat = icons.flat();
+    expect(new Set(flat).size).toBe(flat.length);
+  });
+
+  for (const theme of ["dark", "light"] as const) {
+    test(`the icon reaches 3:1 on its tile, and the text reaches AA, in the ${theme} theme, also on hover`, async ({
+      page,
+    }) => {
+      await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`${BASE}/components/`);
+      await settle(page);
+      const ratio = () =>
+        page.evaluate(() => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 1;
+          const context = canvas.getContext("2d", { willReadFrequently: true })!;
+          const rgb = (css: string) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = css;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(
+              (value) => value / 255,
+            );
+          };
+          const luminance = (color: number[]) => {
+            const [r, g, b] = color.map((c) =>
+              c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+            );
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+          };
+          const tile = document.querySelector('main section a.group span[aria-hidden="true"]')!;
+          const icon = tile.querySelector("svg")!;
+          const [hi, lo] = [
+            luminance(rgb(getComputedStyle(icon).color)),
+            luminance(rgb(getComputedStyle(tile).backgroundColor)),
+          ].sort((a, b) => b - a) as [number, number];
+          return (hi + 0.05) / (lo + 0.05);
+        });
+      expect(await ratio()).toBeGreaterThanOrEqual(3);
+      expect((await measureContrast(page)).offenders).toEqual([]);
+      await indexCards(page).first().hover();
+      await settle(page);
+      expect(await ratio()).toBeGreaterThanOrEqual(3);
+      expect((await measureContrast(page)).offenders).toEqual([]);
+    });
+  }
+
+  test("passes the serious and critical rules of axe at 320 px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(`${BASE}/components/`);
+    const results = await new AxeBuilder({ page }).include("main").analyze();
+    const serious = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(serious.map((violation) => violation.id)).toEqual([]);
+  });
+
+  test("keeps the focus ring on the card, not on the tile", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${BASE}/components/`);
+    const first = indexCards(page).first();
+    await first.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    expect(await first.locator("[tabindex]").count()).toBe(0);
+    const outline = await first.evaluate((node) => getComputedStyle(node).outlineStyle);
+    expect(outline).not.toBe("none");
+  });
+});
+
 test.describe("the index of the components", () => {
   test("links every page, and every link works", async ({ page, request }) => {
     await page.goto(`${BASE}/docs/components/`);

@@ -1,6 +1,7 @@
 ---
 import { collectTags, filterText, tagKey } from "@/domain";
 import type { Document } from "@/domain";
+import { loadSite } from "@/infrastructure";
 import CatalogFilter from "@/presentation/components/site/catalog-filter.astro";
 import { CardGrid, ItemCard } from "@/presentation/components/site/item-card";
 import { SectionHeader } from "@/presentation/components/site/section-header";
@@ -12,6 +13,12 @@ interface Props {
   documents: Document[];
 }
 const { title, lede, documents } = Astro.props;
+const site = loadSite();
+
+// A card under a group heading has an icon tile, the icon of its group or this one. The heading already says which
+// group it is in, so the card has no badge and no hint. A catalog without groups keeps its cards as they always were:
+// there is no group name to show, and the hint stays.
+const DEFAULT_ICON = "file-text";
 
 // Pages in a group are shown under the group's name. Without groups there is one list.
 const sections: { name: string | null; documents: Document[] }[] = [];
@@ -43,15 +50,15 @@ const filterable = tags.length > 0;
                 {section.name}
               </h2>
             )}
-            <CardGrid>
+            <CardGrid tiles={section.name !== null}>
               {section.documents.map((document) => (
                 <ItemCard
                   href={document.route}
                   title={document.title}
                   description={document.description}
-                  badge={document.group?.name}
-                  tone={document.group?.tone}
-                  hint="Read"
+                  icon={document.group ? (document.group.icon ?? DEFAULT_ICON) : undefined}
+                  brands={site.customBrands}
+                  hint={document.group ? undefined : "Read"}
                   data-filter-item={filterable ? "" : undefined}
                   data-filter-tags={filterable ? JSON.stringify(document.tags.map(tagKey)) : undefined}
                   data-filter-text={filterable ? filterText(document) : undefined}

@@ -114,14 +114,36 @@ test.describe("collections and groups", () => {
     ]);
   });
 
-  test("each card carries its group as a badge", async ({ page }) => {
+  test("under a group heading each card has an icon tile and no repeated badge or Read hint", async ({
+    page,
+  }) => {
     await page.goto(`${BASE}docs/`);
     const card = (title: string) =>
       page
         .locator("a.group")
         .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-    await expect(card("Getting started").getByText("Start", { exact: true })).toBeVisible();
-    await expect(card("Guide").getByText("Use", { exact: true })).toBeVisible();
+    const start = card("Getting started");
+    // The heading says "Start", so the card does not say it again. The tile is decoration.
+    await expect(start.getByText("Start", { exact: true })).toHaveCount(0);
+    await expect(card("Guide").getByText("Use", { exact: true })).toHaveCount(0);
+    await expect(page.locator("main a.group").getByText("Read", { exact: true })).toHaveCount(0);
+    for (const link of await page.locator("main a.group").all()) {
+      const tile = link.locator('span[aria-hidden="true"]').first();
+      await expect(tile).toBeVisible();
+      await expect(tile.locator("svg.lucide-file-text")).toHaveCount(1); // a group without an icon shows file-text
+    }
+    // The accessible name is the text of the card, not the icon.
+    await expect(start).toHaveAccessibleName(/^Getting started\b/);
+  });
+
+  test("a collection without groups keeps the hint and has no tile", async ({ page }) => {
+    await page.goto(`${BASE}tutorials/`);
+    const cards = page.locator("main a.group");
+    expect(await cards.count()).toBeGreaterThan(0);
+    for (const link of await cards.all()) {
+      await expect(link.getByText("Read", { exact: true })).toHaveCount(1);
+      await expect(link.locator("span[aria-hidden]")).toHaveCount(0);
+    }
   });
 
   test("the sidebar names the groups, and a nested collection has its own menu entry and index", async ({

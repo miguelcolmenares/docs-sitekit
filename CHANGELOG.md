@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An icon tile on the cards of an index.** `ItemCard` takes an optional `icon`, a lucide icon or a brand logo, and draws a square tile at the left of the text, 56 px on a phone and 80 px from `md`. With a tile the description is cut to two lines, so the cards of a row have the same height, and the title wraps at 320 px. `CardGrid` takes `tiles`, two columns from `md` and three from `xl`. A group of a collection can set `icon` in `sitekit.config.json`, with the same values as the icon of a footer link, and a group without one shows `file-text`. The kit's own groups all have an icon. A card without `icon` is drawn as before, `item-card` now requires `icon`, and `sitekit upgrade` brings the files. See [Upgrading](docs/upgrading.md).
+
 ### Changed
 
+- **The index of a collection with groups no longer repeats the group on every card.** The heading above the cards says it, so the cards have no badge and no `Read` hint. A collection without groups keeps both. The `tone` of a group now colors the badge on the home page only.
 - **`buttonVariants` is in its own file, `ui/button-variants.ts`,** with no React in it. The `.astro` files of the kit import it from there, and `button.tsx` exports it again, so an import from `button` keeps working. `sitekit add button` writes both files and `sitekit upgrade` adds the new one to a site made before: a `button.tsx` that you edited is kept, and still defines its own `buttonVariants`. A test now fails when an `.astro` file imports a `.tsx` file without rendering a component from it.
 
 ## [0.5.0] - 2026-11-20
