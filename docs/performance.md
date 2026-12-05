@@ -65,6 +65,21 @@ CI runs `scripts/lighthouse.mjs` on the site the end-to-end job generated and dr
 
 The margins are chosen, not rounded. The LCP limit is the "good" limit of Core Web Vitals, which leaves 0.55 s over the measured value for a slower runner. The layout shift limit is the one the browser test uses, since one line that wraps differently is 0.01 or more. The page has almost no script, so a total blocking time of 200 ms would be a script that was added, not noise. The score limit leaves four points. If a limit is changed, change it in `scripts/lighthouse.mjs`, with the new measurements in the comment next to it. A test compares this page with the script.
 
+## The live sites built with the kit
+
+The home page of this site says "100 Lighthouse on mobile". This is the measurement behind it. It is a lab test on 2026-11-06, not field data.
+
+Lighthouse 12.6.1, mobile preset, simulated throttling, three runs of each of the five live sites built with the kit: `docs-sitekit`, `jsdoc-to-tsdoc`, `recaptcha-next`, `css-js-minifier` and `whatsapp-widget`.
+
+| Measure                                            | Result                |
+| -------------------------------------------------- | --------------------- |
+| Performance, Accessibility, Best Practices and SEO | 100, in 15 of 15 runs |
+| Largest Contentful Paint, median of each site      | 1.29 to 1.30 s        |
+| Total Blocking Time                                | 0 ms                  |
+| Cumulative Layout Shift                            | 0                     |
+
+The result is for the sites as they were on that day, and a later run can give other numbers. CI checks the budget above on every change.
+
 ## Keeping the numbers
 
 The browser test `e2e/specs/vitals.spec.ts` loads pages at 360, 412 and 1440 px with every font file delayed by 500 ms, not blocked, so the swap really happens after the first paint. It reads the layout shifts and the largest contentful paint with a `PerformanceObserver` and fails above a layout shift of 0.01 or an LCP of 2,500 ms. The message names the elements that moved and the LCP element with its four phases: first byte, load delay, load time and render delay. A second pair of tests checks that the preloads are in the head, from the same host, and that no font is downloaded twice.
