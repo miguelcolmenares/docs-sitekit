@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast } from "../support/contrast";
@@ -9,6 +10,10 @@ import { measureContrast } from "../support/contrast";
 // The site is a repository called `recipes`, served under /recipes/ on the third port after the one of the generated site.
 const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 3}`;
 const BASE = "/recipes/";
+// A recipe that adds a framework has a site of its own (OWN_SITE_RECIPES in scripts/recipes.mjs): the repository `vue-site`,
+// served under /vue-site/ on the fifth port after the one of the generated site.
+const VUE_SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 5}`;
+const VUE_BASE = "/vue-site/";
 
 test.use({ baseURL: SITE });
 
@@ -572,4 +577,168 @@ test.describe("recipe brand-and-layout: a logo and a layout of your own", () => 
       expect((await measureContrast(page)).offenders).toEqual([]);
     });
   }
+});
+
+test.describe("recipe vue-island: a Vue component next to a React one", () => {
+  const PAGE = `${VUE_BASE}vue-island/`;
+  const COMMAND = "npx docs-sitekit check";
+  test.use({ baseURL: VUE_SITE });
+
+  // The island that holds the Vue component, and the one that holds the React `CommandBox`.
+  const vueIsland = (page: Page) =>
+    page.locator("astro-island", { has: page.locator("[data-vue-counter]") });
+  const reactIsland = (page: Page) => page.locator('astro-island[component-export="CommandBox"]');
+  // A client:visible island is hydrated once it is in view, and Astro takes `ssr` off it when it has. A click before that is lost.
+  const hydrated = async (page: Page) => {
+    await vueIsland(page).scrollIntoViewIfNeeded();
+    await expect(vueIsland(page)).not.toHaveAttribute("ssr");
+    await expect(reactIsland(page)).not.toHaveAttribute("ssr");
+  };
+  // The sign of the Vue runtime in a file of the build. The name of a chunk moves with each release, its text does not.
+  const VUE_RUNTIME = "__VUE_SSR_SETTERS__";
+  const scriptsWithVue = (page: Page) => {
+    const found: Array<Promise<string | undefined>> = [];
+    page.on("response", (response) => {
+      if (!/\.m?js(\?|$)/.test(response.url())) return;
+      found.push(
+        response.text().then((text) => (text.includes(VUE_RUNTIME) ? response.url() : undefined)),
+      );
+    });
+    return async () => (await Promise.all(found)).filter((url) => url !== undefined);
+  };
+
+  test("is in the HTML the server sends: the text of the island and the content of its slot, with no JavaScript", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ baseURL: VUE_SITE, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(PAGE);
+    await expect(page.locator("[data-vue-button]")).toHaveText("Add one");
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-vue-note]")).toHaveText(
+      "This note is the named slot of the island. It is in the HTML the server sends.",
+    );
+    // The React island is there too, as text.
+    await expect(reactIsland(page).locator("code")).toHaveText(COMMAND);
+    await context.close();
+  });
+
+  test("hydrates: a click changes the count, and the console has no error and no warning", async ({
+    page,
+  }) => {
+    const logged: string[] = [];
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type()))
+        logged.push(`${message.type()}: ${message.text()}`);
+    });
+    page.on("pageerror", (error) => logged.push(`pageerror: ${error.message}`));
+    await page.goto(PAGE);
+    await hydrated(page);
+    // Hydrating keeps what the server sent: the count and the slot are the same before the first click.
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-vue-note]")).toContainText("named slot of the island");
+    await page.locator("[data-vue-button]").click();
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 4");
+    await page.locator("[data-vue-button]").click();
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 5");
+    expect(logged).toEqual([]);
+  });
+
+  for (const width of [320, 360, 390]) {
+    test(`does not scroll sideways at ${width} px, and the button is a 44 px target`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto(PAGE);
+      await hydrated(page);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      const box = (await page.locator("[data-vue-button]").boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      for (const island of [vueIsland(page), reactIsland(page)]) {
+        const area = (await island.locator(":scope > *").first().boundingBox())!;
+        expect(area.x).toBeGreaterThanOrEqual(0);
+        expect(area.x + area.width).toBeLessThanOrEqual(width);
+      }
+      await page.locator("[data-vue-button]").click();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  for (const value of ["dark", "light"] as const) {
+    test(`reaches AA in the ${value} theme, measured, and axe finds no violation in the island`, async ({
+      page,
+    }) => {
+      await theme(page, value);
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(PAGE);
+      await hydrated(page);
+      await settle(page);
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(value);
+      // The island uses the tokens: its text is the color of the token, so the meter below measures the pairs the kit tested.
+      const colors = await page.evaluate(() => {
+        const color = (selector: string) =>
+          getComputedStyle(document.querySelector(selector)!).color;
+        return {
+          note: color("[data-vue-note]"),
+          button: color("[data-vue-button]"),
+          count: color("[data-vue-count]"),
+        };
+      });
+      expect(colors.note).toBe(await token(page, "--sk-fg-muted"));
+      expect(colors.button).toBe(await token(page, "--sk-fg-bright"));
+      expect(colors.count).toBe(await token(page, "--sk-fg"));
+      const { offenders, checked } = await measureContrast(page);
+      expect(checked).toBeGreaterThan(10);
+      expect(offenders).toEqual([]);
+      const tags = ["wcag2a", "wcag2aa", "wcag21aa"];
+      const inIsland = await new AxeBuilder({ page })
+        .include("[data-vue-counter]")
+        .withTags(tags)
+        .analyze();
+      expect(inIsland.violations.map((violation) => violation.id)).toEqual([]);
+      const onPage = await new AxeBuilder({ page }).withTags(tags).analyze();
+      const serious = onPage.violations.filter(
+        (violation) => violation.impact === "serious" || violation.impact === "critical",
+      );
+      expect(serious.map((violation) => violation.id)).toEqual([]);
+    });
+  }
+
+  test("a page that has no Vue island requests no Vue file, and the page that has one does", async ({
+    page,
+  }) => {
+    const onHome = scriptsWithVue(page);
+    await page.goto(VUE_BASE);
+    await page.waitForLoadState("networkidle");
+    expect(await onHome()).toEqual([]);
+
+    const other = await page.context().newPage();
+    const onIsland = scriptsWithVue(other);
+    await other.goto(`${VUE_SITE}${PAGE}`);
+    await hydrated(other);
+    await other.waitForLoadState("networkidle");
+    // The same detector finds the runtime where it should be, so the empty list above means something.
+    expect((await onIsland()).length).toBeGreaterThan(0);
+  });
+
+  test("the React CommandBox on the same page still copies", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: VUE_SITE });
+    await page.goto(PAGE);
+    await hydrated(page);
+    await page.getByRole("button", { name: `Copy command: ${COMMAND}` }).click();
+    await expect(reactIsland(page).locator(".sr-only")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMMAND);
+    // And the Vue island next to it still counts.
+    await page.locator("[data-vue-button]").click();
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 4");
+  });
+
+  test("is a page of the site: its header, its footer and its title", async ({ page }) => {
+    await page.goto(PAGE);
+    await expect(page).toHaveTitle("Vue island · vue-site");
+    await expect(page.locator("header").getByRole("link", { name: "Docs" })).toBeVisible();
+    await expect(page.locator("footer")).toContainText("MIT licensed");
+    await expect(page.locator("main#main h1")).toHaveText("Vue island");
+  });
 });

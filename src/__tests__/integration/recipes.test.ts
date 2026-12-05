@@ -19,6 +19,7 @@ const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE_ROOT = join(ROOT, "template");
 const RECIPES = join(ROOT, "scripts", "recipes.mjs");
 const RECIPE_DOCS = join(ROOT, "scripts", "build-recipe-docs.mjs");
+const RECIPES_DIR = join(ROOT, "e2e", "recipes");
 
 jest.setTimeout(60_000);
 
@@ -47,6 +48,8 @@ const git = (cwd: string, ...args: string[]) =>
 
 const apply = (name: string, repository: string) =>
   callModule<string[]>(RECIPES, "applyRecipe", name, repository);
+/** The recipes that share one site. The ones that have a site of their own are applied by the tests that name them. */
+const sharedRecipes = () => callModule<string[]>(RECIPES, "sharedSiteRecipes");
 
 let repo: string;
 let site: string;
@@ -105,7 +108,7 @@ afterEach(() => rmSync(repo, { recursive: true, force: true }));
 describe("every recipe applied to a site made by init", () => {
   it("leaves a config that the closed schema accepts, with the keys the recipes add", () => {
     const before = manifests();
-    for (const name of callModule<string[]>(RECIPES, "recipeNames")) apply(name, repo);
+    for (const name of sharedRecipes()) apply(name, repo);
     const config = loadSiteConfig(site);
     expect(config.collections.map((collection) => collection.id)).toEqual([
       "docs",
@@ -115,12 +118,12 @@ describe("every recipe applied to a site made by init", () => {
     expect(config.stats).toHaveLength(3);
     expect(config.features.at(-1)?.icon).toBe("brand:custom/compass");
     expect(config.anonymize.denyPatterns).toEqual(["ACME-\\d{4}"]);
-    // None of the recipes of today declares a package, so none adds one.
+    // None of the recipes that share the site declares a package, so none adds one.
     expect(manifests()).toBe(before);
   });
 
   it("passes sitekit check", () => {
-    for (const name of callModule<string[]>(RECIPES, "recipeNames")) apply(name, repo);
+    for (const name of sharedRecipes()) apply(name, repo);
     const result = sitekit("check");
     expect(result.err).toBe("");
     expect(result.out).toMatch(/Safe to publish/);
@@ -166,7 +169,7 @@ describe("a recipe that declares packages", () => {
    * Apply a recipe from the temporary folder with an installer that edits the two files as npm does and writes down how
    * it was called, so the network is not needed. Returns what applyRecipe returned, or the message it threw.
    */
-  const applyFrom = (name: string) => {
+  const applyFrom = (name: string, recipesDir = recipes) => {
     const script = [
       `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";`,
       `import { join } from "node:path";`,
@@ -196,7 +199,7 @@ describe("a recipe that declares packages", () => {
         "--input-type=module",
         "-e",
         script,
-        JSON.stringify([name, repo, recipes, join(recipes, "install.log")]),
+        JSON.stringify([name, repo, recipesDir, join(recipes, "install.log")]),
       ],
       { encoding: "utf8" },
     );
@@ -271,8 +274,8 @@ describe("a recipe that declares packages", () => {
     expect(manifests()).toBe(before);
   });
 
-  it("is not how any recipe of today works: none of the seven declares a package", () => {
-    for (const name of callModule<string[]>(RECIPES, "recipeNames")) {
+  it("is not how the recipes that share a site work: none of them declares a package", () => {
+    for (const name of sharedRecipes()) {
       expect(callModule<object>(RECIPES, "declaredPackages", name)).toEqual({});
       expect(
         callModule<Array<{ kind: string }>>(RECIPES, "recipeFiles", name).some(
@@ -299,6 +302,75 @@ describe("a recipe that declares packages", () => {
     ]);
     expect(callModule<object>(RECIPES, "declaredPackages", "with-vue", recipes)).toEqual({
       vue: "^3.5.24",
+    });
+  });
+
+  describe("the recipe vue-island, on a site of its own", () => {
+    const PAGE = "site/src/pages/vue-island.astro";
+    const ISLAND = "site/src/presentation/tools/vue-counter.vue";
+    const CONFIG = "site/astro.config.ts";
+    // The installer writes its log in the folder of the test recipes, which a recipe of the repository does not create.
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    it("writes the page, the island and the integration, installs its two packages, and the site passes check", () => {
+      const before = manifestsOf();
+      expect(applyFrom("vue-island", RECIPES_DIR)).toEqual({ written: [CONFIG, PAGE, ISLAND] });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import vue from "@astrojs/vue";');
+      expect(config).toContain("integrations: [react(), vue(), sitemap(), reportFindings()],");
+      expect(installs()).toEqual([
+        { folder: site, packages: { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" } },
+      ]);
+      expect(verdict(before, manifestsOf(), { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" })).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const result = sitekit("check");
+      expect(result.err).toBe("");
+      expect(result.out).toMatch(/Safe to publish/);
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), svelte(), ",
+        ),
+      );
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(/^Recipe "vue-island": site\/astro\.config\.ts\.diff does not apply/);
+      expect(existsSync(join(repo, PAGE))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("imports the island with its extension, and every other import of the page and of the island is a file of the site", () => {
+      applyFrom("vue-island", RECIPES_DIR);
+      const page = readFileSync(join(repo, PAGE), "utf8");
+      expect(page).toContain('from "@/presentation/tools/vue-counter.vue"');
+      expect(page).not.toMatch(/from "[^"]*vue-counter"/);
+      for (const [, target] of page.matchAll(/from "@\/([^"]+)"/g)) {
+        const base = join(site, "src", target!);
+        const found = ["", ".ts", ".tsx", ".astro", "/index.ts"].some((ending) => {
+          try {
+            return readFileSync(`${base}${ending}`) !== undefined;
+          } catch {
+            return false;
+          }
+        });
+        expect([target, found]).toEqual([target, true]);
+      }
+    });
+
+    it("draws the island with the classes of the tokens only, and gives its button a 44 px target", () => {
+      applyFrom("vue-island", RECIPES_DIR);
+      const island = readFileSync(join(repo, ISLAND), "utf8");
+      expect(island).not.toMatch(/<style|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsl|shadow|style="/);
+      expect(island).toContain("min-h-11");
+      expect(island).toContain("min-w-11");
+      expect(island).toContain('<slot name="note" />');
     });
   });
 });

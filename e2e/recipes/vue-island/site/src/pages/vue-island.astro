@@ -1,0 +1,26 @@
+---
+import { CommandBox } from "@/presentation/components/site/command-box";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+// The extension is written: `./vue-counter` would not resolve to the .vue file.
+import VueCounter from "@/presentation/tools/vue-counter.vue";
+---
+
+<BaseLayout title="Vue island" description="A Vue component and a React component on one page of the site.">
+  <div class="mx-auto max-w-site px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">Vue island</h1>
+    <p class="mt-3 max-w-prose text-fg-muted">A Vue component and a React component on one page. Both are rendered on the server, and each one loads its script when its turn comes.</p>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2" aria-labelledby="vue-title">
+      <div class="min-w-0 space-y-3">
+        <h2 id="vue-title" class="text-lg font-semibold text-fg-bright">A Vue island</h2>
+        <VueCounter client:visible label="Add one" start={3}>
+          <span slot="note">This note is the named slot of the island. It is in the HTML the server sends.</span>
+        </VueCounter>
+      </div>
+      <div class="min-w-0 space-y-3">
+        <h2 id="react-title" class="text-lg font-semibold text-fg-bright">A React island</h2>
+        <CommandBox command="npx docs-sitekit check" client:load />
+      </div>
+    </section>
+  </div>
+</BaseLayout>

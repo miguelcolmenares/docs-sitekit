@@ -21,12 +21,13 @@ import {
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import {
+  OWN_SITE_RECIPES,
   applyRecipe,
   declaredPackages,
   independenceProblems,
   installPackages,
   manifestVerdict,
-  recipeNames,
+  sharedSiteRecipes,
 } from "./recipes.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -1443,37 +1444,42 @@ const recipeKit = (args, options = {}) =>
 const recipeKitLoose = (args) => capture("node", [CLI, ...args], { cwd: RECIPE_REPO });
 const recipeConfigPath = join(RECIPE_SITE, "sitekit.config.json");
 
-mkdirSync(RECIPE_REPO, { recursive: true });
-run("git", ["init", "-q", "-b", "main"], { cwd: RECIPE_REPO });
-run("git", ["remote", "add", "origin", "https://github.com/demo/recipes.git"], {
-  cwd: RECIPE_REPO,
-});
-write(
-  join(RECIPE_REPO, "package.json"),
-  JSON.stringify({
-    name: "recipes",
-    version: "1.0.0",
-    description: "A project that extends its documentation site.",
-    license: "MIT",
-  }),
-);
-write(
-  join(RECIPE_REPO, "README.md"),
-  "# Recipes\n\nA project that extends its documentation site.\n",
-);
-write(join(RECIPE_REPO, "LICENSE"), "MIT License\n");
-write(
-  join(RECIPE_REPO, "CHANGELOG.md"),
-  "# Changelog\n\n## [1.0.0] - 2026-10-28\n\n### Added\n\n- Everything.\n",
-);
-write(
-  join(RECIPE_REPO, "docs", "getting-started.md"),
-  "# Getting started\n\nInstall the package and use it.\n",
-);
-write(
-  join(RECIPE_REPO, "examples", "basic", "README.md"),
-  "# Basic example\n\nThe smallest example.\n",
-);
+/** A repository with a project in it and no site yet: the same one for every site the recipes are applied to. */
+function writeRecipeProject(repository, name) {
+  mkdirSync(repository, { recursive: true });
+  run("git", ["init", "-q", "-b", "main"], { cwd: repository });
+  run("git", ["remote", "add", "origin", `https://github.com/demo/${name}.git`], {
+    cwd: repository,
+  });
+  write(
+    join(repository, "package.json"),
+    JSON.stringify({
+      name,
+      version: "1.0.0",
+      description: "A project that extends its documentation site.",
+      license: "MIT",
+    }),
+  );
+  write(
+    join(repository, "README.md"),
+    `# ${name[0].toUpperCase()}${name.slice(1)}\n\nA project that extends its documentation site.\n`,
+  );
+  write(join(repository, "LICENSE"), "MIT License\n");
+  write(
+    join(repository, "CHANGELOG.md"),
+    "# Changelog\n\n## [1.0.0] - 2026-10-28\n\n### Added\n\n- Everything.\n",
+  );
+  write(
+    join(repository, "docs", "getting-started.md"),
+    "# Getting started\n\nInstall the package and use it.\n",
+  );
+  write(
+    join(repository, "examples", "basic", "README.md"),
+    "# Basic example\n\nThe smallest example.\n",
+  );
+}
+
+writeRecipeProject(RECIPE_REPO, "recipes");
 recipeKit(["init"]);
 const recipeConfig = JSON.parse(readFileSync(recipeConfigPath, "utf8"));
 recipeConfig.deploy.repositoryVisibility = "public";
@@ -1539,7 +1545,10 @@ for (const name of [
 check(
   "recipes: they add no package to the site, except the ones they declare from the closed list",
   () => {
-    const declared = Object.assign({}, ...recipeNames().map((name) => declaredPackages(name)));
+    const declared = Object.assign(
+      {},
+      ...sharedSiteRecipes().map((name) => declaredPackages(name)),
+    );
     const verdict = manifestVerdict(manifestBefore, readManifests(RECIPE_SITE), declared);
     assert(verdict.ok, verdict.problems.join("\n"));
   },
@@ -1719,6 +1728,87 @@ check(
     assert(previewPage.includes('sandbox="allow-scripts"'), "preview sandbox changed");
   },
 );
+
+console.log("5e/6 Recipes that add a framework: each one on a site of its own");
+// A recipe that adds a framework changes `integrations` in astro.config.ts, so it is not applied to the site above (see
+// OWN_SITE_RECIPES in recipes.mjs). Each one gets a repository of its own, which a Playwright server serves
+// (e2e/playwright.config.ts) and the group `recipe <name>` of e2e/specs/recipes.spec.ts drives.
+const OWN_SITES = { "vue-island": "vue-site" };
+check(
+  "framework recipes: each one has a site here, and every site here is a recipe that has one",
+  () => {
+    assert(
+      JSON.stringify(Object.keys(OWN_SITES).sort()) ===
+        JSON.stringify([...OWN_SITE_RECIPES].sort()),
+      `OWN_SITES has ${Object.keys(OWN_SITES)}, OWN_SITE_RECIPES has ${OWN_SITE_RECIPES}`,
+    );
+  },
+);
+for (const [name, repositoryName] of Object.entries(OWN_SITES)) {
+  const repository = join(WORK, `${repositoryName}-repo`);
+  const siteFolder = join(repository, "site");
+  const ownKit = (args) => run("node", [CLI, ...args], { cwd: repository });
+  writeRecipeProject(repository, repositoryName);
+  ownKit(["init"]);
+  const ownConfigPath = join(siteFolder, "sitekit.config.json");
+  const ownConfig = JSON.parse(readFileSync(ownConfigPath, "utf8"));
+  ownConfig.deploy.repositoryVisibility = "public";
+  writeFileSync(ownConfigPath, `${JSON.stringify(ownConfig, null, 2)}\n`);
+  const ownBefore = readManifests(siteFolder);
+  gitIn(repository, ["add", "-A"]);
+  gitIn(repository, ["commit", "-q", "-m", "A site made by init"], "2026-10-28T12:00:00Z");
+
+  applyRecipe(name, repository);
+  check(`${name}: the packages it declares are the only change to the manifests`, () => {
+    const declared = declaredPackages(name);
+    assert(Object.keys(declared).length > 0, "the recipe declares no package");
+    const verdict = manifestVerdict(ownBefore, readManifests(siteFolder), declared);
+    assert(verdict.ok, verdict.problems.join("\n"));
+  });
+  check(`${name}: the site depends on no sitekit package and on no private registry`, () => {
+    const problems = independenceProblems(readManifests(siteFolder).text);
+    assert(problems.length === 0, problems.join("; "));
+  });
+  check(`${name}: sitekit check passes`, () => {
+    assert(/Safe to publish/.test(ownKit(["check"])), "not safe");
+  });
+
+  runLoud("npm", ["ci", "--no-audit", "--no-fund"], { cwd: siteFolder });
+  check(`${name}: npm run check (astro check) accepts the .vue import and finds no error`, () => {
+    const result = capture("npm", ["run", "check"], {
+      cwd: siteFolder,
+      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+    });
+    assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
+    assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
+  });
+  runLoud("npm", ["run", "build"], {
+    cwd: siteFolder,
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+  });
+  check(`${name}: the site builds, and the page has the island rendered on the server`, () => {
+    const page = join(siteFolder, "dist", "vue-island", "index.html");
+    assert(existsSync(page), "missing vue-island/index.html");
+    const html = readFileSync(page, "utf8");
+    assert(/data-vue-count[^>]*>Count: 3</.test(html), "the island is not in the HTML");
+    assert(html.includes("named slot of the island"), "the slot is not in the HTML");
+    assert(/component-url="[^"]*vue-counter\.[^"]*\.js"/.test(html), "no Vue island on the page");
+    assert(/component-export="CommandBox"/.test(html), "no React island on the page");
+  });
+  check(`${name}: a page with no Vue island carries no Vue file`, () => {
+    const home = readFileSync(join(siteFolder, "dist", "index.html"), "utf8");
+    const files = [...home.matchAll(/_astro\/[^"'\s)]+\.js/g)].map((match) => match[0]);
+    assert(files.length > 0, "the home page has no script to look at");
+    assert(
+      files.every((file) => !/vue|runtime-core/i.test(file)),
+      `the home page loads a Vue file: ${files}`,
+    );
+  });
+  check(`${name}: check --dist passes on the build`, () => {
+    assert(/Safe to publish/.test(ownKit(["check", "--dist", "site/dist"])), "check --dist failed");
+  });
+}
+
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:
 // a site made by an older release has to come out building and passing `check`.

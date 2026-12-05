@@ -36,6 +36,7 @@ const LANGUAGES = {
   diff: "diff",
   html: "html",
   php: "php",
+  vue: "vue",
 };
 
 // Prettier would format the code inside the fence and the page would no longer equal the file, so the block is wrapped in

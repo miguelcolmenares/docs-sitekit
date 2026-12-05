@@ -122,7 +122,8 @@
             "extend-tokens",
             "extend-brand-and-layout",
             "extend-safe-build",
-            "extend-demo-previews"
+            "extend-demo-previews",
+            "extend-vue-island"
           ]
         },
         {

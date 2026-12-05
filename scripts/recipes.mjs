@@ -43,6 +43,19 @@ export const SITE_FOLDER = "site";
 /** The packages a recipe may declare, and no others. Each framework needs its integration and its runtime. */
 export const ALLOWED_PACKAGES = ["@astrojs/vue", "vue", "@astrojs/svelte", "svelte"];
 
+/**
+ * The recipes that add a framework. Each one changes the line `integrations: [...]` of `astro.config.ts`, and a guide shows
+ * its diff against the file of the kit, not against the file another guide left. So two of them cannot share a site, and
+ * each one is applied to a site of its own, built and served apart (verify-package.mjs, section 5e). The other recipes share
+ * one site and change no `astro.config.ts`. A recipe that declares an `@astrojs/*` integration has to be in this list.
+ */
+export const OWN_SITE_RECIPES = ["vue-island"];
+
+/** The names of the recipes that share one site: all of them except the ones that have a site of their own. */
+export function sharedSiteRecipes(recipesDir = RECIPES_DIR) {
+  return recipeNames(recipesDir).filter((name) => !OWN_SITE_RECIPES.includes(name));
+}
+
 /** The registry a recipe installs from. */
 export const PUBLIC_REGISTRY = "https://registry.npmjs.org/";
 

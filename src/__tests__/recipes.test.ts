@@ -298,6 +298,62 @@ describe("the closed list of packages a recipe may declare", () => {
   });
 });
 
+describe("the recipes that have a site of their own", () => {
+  const own = () => constant<string[]>("OWN_SITE_RECIPES");
+  const shared = () => callModule<string[]>(RECIPES, "sharedSiteRecipes");
+  const declared = (name: string) =>
+    Object.keys(callModule<Record<string, string>>(RECIPES, "declaredPackages", name));
+
+  it("are recipes of the repository, and the shared site gets all the others", () => {
+    for (const name of own()) expect(recipeNames()).toContain(name);
+    expect(shared()).toEqual(recipeNames().filter((name) => !own().includes(name)));
+    expect(own()).toContain("vue-island");
+    expect(shared()).not.toContain("vue-island");
+  });
+
+  it("are exactly the recipes that declare a framework integration, so two of them never meet in astro.config.ts", () => {
+    const addsFramework = recipeNames().filter((name) =>
+      declared(name).some((pkg) => pkg.startsWith("@astrojs/")),
+    );
+    expect([...own()].sort()).toEqual(addsFramework.sort());
+  });
+
+  it("change astro.config.ts with a diff against the file of the kit, and no recipe of the shared site changes it", () => {
+    for (const name of own()) {
+      expect(recipeFiles(name).map((file) => file.path)).toContain("site/astro.config.ts.diff");
+    }
+    for (const name of shared()) {
+      expect(recipeFiles(name).map((file) => file.path)).not.toContain("site/astro.config.ts.diff");
+    }
+  });
+
+  it("have a diff that adds only the import and the integration, written against the file of the kit", () => {
+    const diff = read("e2e/recipes/vue-island/site/astro.config.ts.diff");
+    const kit = read("template/astro.config.ts");
+    const removed = [...diff.matchAll(/^-(?!--)(.*)$/gm)].map((match) => match[1]);
+    const added = [...diff.matchAll(/^\+(?!\+\+)(.*)$/gm)].map((match) => match[1]);
+    // Every line it removes is a line of the kit, and what it adds is the import and the integration.
+    for (const line of removed) expect(kit.split("\n")).toContain(line);
+    expect(added).toEqual([
+      'import vue from "@astrojs/vue";',
+      "  integrations: [react(), vue(), sitemap(), reportFindings()],",
+    ]);
+  });
+
+  it("declare, for vue-island, the integration and the runtime with the range they were tested with", () => {
+    expect(callModule<Record<string, string>>(RECIPES, "declaredPackages", "vue-island")).toEqual({
+      "@astrojs/vue": "^7.1.6",
+      vue: "^3.5.47",
+    });
+  });
+
+  it("are named by AGENTS.md, with the reason", () => {
+    const text = read("AGENTS.md");
+    expect(text).toContain("OWN_SITE_RECIPES");
+    expect(text).toContain("vue-island");
+  });
+});
+
 describe("manifestVerdict, the check of package.json and the lock file after a recipe", () => {
   const entry = (version: string) => ({
     version,
@@ -331,7 +387,7 @@ describe("manifestVerdict, the check of package.json and the lock file after a r
     return after;
   };
 
-  it("passes when nothing changed and nothing was declared, as with the seven recipes of today", () => {
+  it("passes when nothing changed and nothing was declared, as with the recipes that share a site", () => {
     expect(manifestVerdict(site(), site())).toEqual({ ok: true, problems: [] });
   });
 
