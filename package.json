@@ -1,7 +1,7 @@
 {
   "name": "docs-sitekit",
   "version": "0.5.0",
-  "description": "Design system and scaffold for documentation microsites on GitHub Pages: Astro, Tailwind, shadcn/ui and lucide-react.",
+  "description": "Design system and scaffold for documentation microsites on GitHub Pages: Astro, Tailwind and shadcn/ui, with the components in React or Vue.",
   "author": "Miguel Colmenares <me@miguelcolmenares.com>",
   "license": "MIT",
   "type": "module",

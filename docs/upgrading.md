@@ -118,14 +118,16 @@ summary {
 }
 ```
 
-## A site made before the lock named a framework
+## The framework of a site
 
 The lock can name the framework a site was made with, in a `flavor` key. A site made by 0.5.0 or an earlier version has no such key, and no key
 always means React, the components the template has always had. `sitekit upgrade` and `sitekit add` take the framework from the lock, so for
 such a site **nothing changes**: the same files are compared, the same ones are replaced, added or kept, and the lock is written
 back with the version and the hashes only, with no `flavor` added. `sitekit list` shows every component, as before.
 
-A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`.
+A site made with `sitekit init --framework vue` has `"flavor": "vue"` in its lock, and `upgrade` compares the files that `init` wrote for it: the template without its `.tsx` files, with the Vue files on top, and the `package.json` and `package-lock.json` of the Vue site. A `.tsx` file is never brought back, a file that the Vue version added is added, and one that it dropped is left where it is and listed, as for React. The report says `(vue flavor)` in its first line. The four cases above apply as they are.
+
+A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`: they refuse it, because one site cannot be written in two frameworks. To change the framework, run `init --framework` in a new folder and move your content and your changes.
 
 ## What it never touches
 
