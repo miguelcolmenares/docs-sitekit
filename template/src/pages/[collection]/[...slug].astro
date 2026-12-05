@@ -8,6 +8,10 @@ import DocPage from "@/presentation/layouts/doc-page.astro";
 // props of DocPage and renders it, with more in the slot. A site without such a folder uses DocPage for every page.
 const layouts = import.meta.glob<{ default: typeof DocPage }>("../../presentation/layouts/collections/*.astro", { eager: true });
 
+// And an index layout of its own: a file named after its id in layouts/collections/indexes/. It takes the props of
+// CollectionIndex and renders it, with more. A site without the folder uses CollectionIndex for every index.
+const indexes = import.meta.glob<{ default: typeof CollectionIndex }>("../../presentation/layouts/collections/indexes/*.astro", { eager: true });
+
 // One route for every configured collection: /docs/, /docs/getting-started/, /tutorials/, /examples/basic/ ...
 export async function getStaticPaths() {
   const site = loadSite();
@@ -31,6 +35,7 @@ const { collection, documents, doc, html, headings } = Astro.props as {
   headings?: { depth: number; slug: string; text: string }[];
 };
 const { href } = loadSite();
+const Index = (collection && indexes[`../../presentation/layouts/collections/indexes/${collection.id}.astro`]?.default) || CollectionIndex;
 const Layout = (collection && layouts[`../../presentation/layouts/collections/${collection.id}.astro`]?.default) || DocPage;
 ---
 
@@ -46,6 +51,6 @@ const Layout = (collection && layouts[`../../presentation/layouts/collections/${
       homeHref={href("")}
     />
   ) : (
-    <CollectionIndex title={collection.label} lede={collection.lede} documents={documents} />
+    <Index title={collection.label} lede={collection.lede} documents={documents} />
   )
 }

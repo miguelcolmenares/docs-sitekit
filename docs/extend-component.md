@@ -125,6 +125,14 @@ The component pages of this site show the main example as a box that takes the r
 
 The unit tests of `split.ts` and the integration tests of the files that make the box check the rule of what shows, the one width, the order, the grid of the slot and that the style has no color of its own. The group `side by side in the room of the right column` of `e2e/specs/components.spec.ts` checks that the docs menu is beside the title and "On this page" under the example at five widths, resizes the window across 1100 px and hides and shows the sidebars with their buttons while it checks the roles, the panels, the tab and the theme both ways, the order of the keyboard, the tabs of the variants, the collapse in the column, axe and the contrast meter, and every page checks that its preview fits its half without clipping, or that the reason for its tabs is true.
 
+## The miniature in the card of the components index
+
+This applies to the documentation site of this project, where each component has a page. The card of a page in the components index at `/components/` shows a miniature of the example of that page: the real example, drawn small inside the tile of the card, so it cannot drift from the page. **The first example of a component, `template/src/examples/<name>/example.astro`, is the one shown in its card.**
+
+Each page in `template/src/examples/catalog.ts` has a `miniature` that says how. `{ width: 480 }` is the side in pixels of the square canvas the example is laid out in before it is scaled to the tile, between 120 and 640. A wide example (a hero) needs a wide canvas to keep its shape, and a small one (a badge) a narrow canvas so it is not a speck. Choose the width by looking at the card at 390 px and on a desktop. `{ width: 480, example: "minimal" }` draws a variant instead of the first example, and `null` keeps the icon of the group.
+
+A miniature is decoration, and the index ships no script for it, so an example that hydrates cannot be drawn. A component whose example uses a `client:` directive, or draws a component that runs a script, either has a variant that does not (the `minimal` variants of `Hero` and `CtaBand` leave out the command) or gets `null`. A test checks both. The example also must not have an `id`, because twenty examples share one page.
+
 ## How it is tested
 
 - `scripts/verify-package.mjs` (section 5d, `component`) deletes `stat-row.tsx`, runs `add stat-row` and checks that the kit's file is back. It applies the diff, runs `add` again and checks the message above and that the file is as you changed it. It commits, runs the real `sitekit upgrade` and checks the line above, `0 replaced, 0 added, 1 kept, 0 to merge`, and that the working tree is clean afterwards.

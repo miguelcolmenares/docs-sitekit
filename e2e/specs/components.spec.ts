@@ -138,7 +138,12 @@ const INDEX_WIDTHS = [
   { width: 1280, columns: 2, tile: 80 },
   { width: 1536, columns: 3, tile: 80 },
 ] as const;
-const indexCards = (page: Page) => page.locator("main section a.group");
+// The cards of the index. The miniatures draw cards of their own (the ItemCard example), inside an inert box, so they
+// are left out: a card is a link that is not inside a miniature.
+const CARD = "a.group:not([inert] *)";
+// The sections of the groups: a miniature can draw a `section` of its own (the hero), so those are left out.
+const GROUPS = "main section:not([inert] *)";
+const indexCards = (page: Page) => page.locator(`${GROUPS} ${CARD}`);
 
 test.describe("the cards of the index of the components", () => {
   for (const { width, columns, tile } of INDEX_WIDTHS) {
@@ -182,9 +187,9 @@ test.describe("the cards of the index of the components", () => {
         page,
       }) => {
         await page.goto(`${BASE}/components/`);
-        const rows = await page.locator("main section").evaluateAll((sections) =>
+        const rows = await page.locator(GROUPS).evaluateAll((sections) =>
           sections.map((section) =>
-            [...section.querySelectorAll("a.group")].map((card) => {
+            [...section.querySelectorAll("a.group:not([inert] *)")].map((card) => {
               const box = card.getBoundingClientRect();
               return { left: Math.round(box.left), top: Math.round(box.top), height: box.height };
             }),
@@ -231,7 +236,7 @@ test.describe("the cards of the index of the components", () => {
   test("has no badge and no Read hint under the group headings", async ({ page }) => {
     await page.goto(`${BASE}/components/`);
     await expect(indexCards(page).getByText("Read", { exact: true })).toHaveCount(0);
-    for (const heading of await page.locator("main section h2").allTextContents()) {
+    for (const heading of await page.locator(`${GROUPS} h2`).allTextContents()) {
       await expect(
         indexCards(page).getByText(heading, { exact: true }),
         `the badge "${heading}"`,
@@ -253,12 +258,13 @@ test.describe("the cards of the index of the components", () => {
   }) => {
     await page.goto(`${BASE}/components/`);
     const icons = await page
-      .locator("main section")
+      .locator(GROUPS)
       .evaluateAll((sections) =>
         sections.map((section) => [
           ...new Set(
-            [...section.querySelectorAll("a.group span[aria-hidden] svg")].map((svg) =>
-              [...svg.classList].find((name) => name.startsWith("lucide-") && name.length > 7),
+            [...section.querySelectorAll("a.group:not([inert] *) span[aria-hidden] svg")].map(
+              (svg) =>
+                [...svg.classList].find((name) => name.startsWith("lucide-") && name.length > 7),
             ),
           ),
         ]),
@@ -295,7 +301,9 @@ test.describe("the cards of the index of the components", () => {
             );
             return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
           };
-          const tile = document.querySelector('main section a.group span[aria-hidden="true"]')!;
+          const tile = document.querySelector(
+            'main section a.group:not([inert] *) span[aria-hidden="true"]',
+          )!;
           const icon = tile.querySelector("svg")!;
           const [hi, lo] = [
             luminance(rgb(getComputedStyle(icon).color)),

@@ -2,17 +2,30 @@
 import { collectTags, filterText, tagKey } from "@/domain";
 import type { Document } from "@/domain";
 import { loadSite } from "@/infrastructure";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
 import CatalogFilter from "@/presentation/components/site/catalog-filter.astro";
 import { CardGrid, ItemCard } from "@/presentation/components/site/item-card";
 import { SectionHeader } from "@/presentation/components/site/section-header";
 import BaseLayout from "./base-layout.astro";
 
+/** A static miniature for the tile of a card: the component to draw, and the side in pixels of the canvas it is laid out in. */
+interface Preview {
+  Component: AstroComponentFactory;
+  width: number;
+}
+
 interface Props {
   title: string;
   lede?: string;
   documents: Document[];
+  /**
+   * Miniatures for the cards, by the slug of the document. A card with one draws it over its icon tile, scaled to the
+   * tile. The component must be static: it ships no script, because a miniature is decoration. A layout of a collection
+   * passes them (the kit's own components index does), and a card without one keeps its icon.
+   */
+  previews?: Record<string, Preview>;
 }
-const { title, lede, documents } = Astro.props;
+const { title, lede, documents, previews = {} } = Astro.props;
 const site = loadSite();
 
 // A card under a group heading has an icon tile, the icon of its group or this one. The heading already says which
@@ -51,19 +64,49 @@ const filterable = tags.length > 0;
               </h2>
             )}
             <CardGrid tiles={section.name !== null}>
-              {section.documents.map((document) => (
-                <ItemCard
-                  href={document.route}
-                  title={document.title}
-                  description={document.description}
-                  icon={document.group ? (document.group.icon ?? DEFAULT_ICON) : undefined}
-                  brands={site.customBrands}
-                  hint={document.group ? undefined : "Read"}
-                  data-filter-item={filterable ? "" : undefined}
-                  data-filter-tags={filterable ? JSON.stringify(document.tags.map(tagKey)) : undefined}
-                  data-filter-text={filterable ? filterText(document) : undefined}
-                />
-              ))}
+              {section.documents.map((document) => {
+                const card = {
+                  href: document.route,
+                  title: document.title,
+                  description: document.description,
+                  icon: document.group ? (document.group.icon ?? DEFAULT_ICON) : undefined,
+                  brands: site.customBrands,
+                  hint: document.group ? undefined : "Read",
+                };
+                const filter = filterable
+                  ? {
+                      "data-filter-item": "",
+                      "data-filter-tags": JSON.stringify(document.tags.map(tagKey)),
+                      "data-filter-text": filterText(document),
+                    }
+                  : {};
+                const preview = card.icon ? previews[document.slug] : undefined;
+                return preview ? (
+                  <div class="relative h-full" {...filter}>
+                    <ItemCard {...card} />
+                    {/*
+                      The miniature is a sibling of the link, not a child: an example has links of its own, and an anchor
+                      inside an anchor is closed by the HTML parser. The overlay has the padding and the border of the card,
+                      so its tile lies exactly over the icon tile, and a click goes through it to the link.
+                    */}
+                    <div aria-hidden="true" inert class="pointer-events-none absolute inset-px p-5 select-none">
+                      <div data-miniature class="relative size-14 overflow-hidden rounded-md border border-border bg-background [contain:paint] md:size-20">
+                        <div
+                          data-miniature-canvas
+                          class="absolute top-0 left-0 flex origin-top-left items-center justify-center [transform:scale(calc(54/var(--w)))] md:[transform:scale(calc(78/var(--w)))]"
+                          style={`--w:${preview.width};width:${preview.width}px;height:${preview.width}px`}
+                        >
+                          <div data-miniature-content class="max-w-full min-w-0">
+                            <preview.Component />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <ItemCard {...card} {...filter} />
+                );
+              })}
             </CardGrid>
           </section>
         ))

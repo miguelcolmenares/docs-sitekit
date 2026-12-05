@@ -73,6 +73,18 @@ describe("the template that `init` copies", () => {
     expect(withRules).toEqual([]);
   });
 
+  it("carries the generic index that takes miniatures, without the layout of the components index or any import of the examples", () => {
+    expect(paths).toContain("src/presentation/layouts/collection-index.astro");
+    expect(paths.filter((path) => path.includes("layouts/collections/indexes"))).toEqual([]);
+    const index = files.find(
+      (file) => file.path === "src/presentation/layouts/collection-index.astro",
+    )!;
+    expect(index.content).toContain("previews");
+    for (const file of files.filter((candidate) => candidate.path.endsWith(".astro"))) {
+      expect(`${file.path}: ${file.content.includes("@/examples")}`).toBe(`${file.path}: false`);
+    }
+  });
+
   it("is restored by `add` without the examples, though the registry points at them", () => {
     const registry = packagedTemplate(TEMPLATE).registry();
     expect(registry.components["stat-row"]?.example).toBe("src/examples/stat-row");
