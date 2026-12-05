@@ -12,7 +12,9 @@ The related components at the foot of a page are derived from `requires` in `tem
 
 A page whose component is used with others, or has parts that repeat or are optional, also has an Anatomy section before its props, with one block that shows how the parts nest. It is written in the notes of the component, and a test checks that every name in it is a component of the registry or an HTML element, see [Change a component](./extend-component.md#show-how-its-parts-nest).
 
-A long example is collapsed in the Code tab: 20 lines show under a fade, with an **Expand code** button, and the copy button still copies the whole file. The collapse is only visual. The text under the fade is in the page and a screen reader reads all of it, and without JavaScript the whole file shows with no button.
+The main example of a page, the one under Preview, takes the room of the column of "On this page" as well as the text column, and "On this page" starts under it. When its box is 800 px wide or more, which is a window of 1100 px or more with both sidebars shown, it shows the preview on the left and the code on the right, with no tabs. Under that width, for every variant, and for the six pages whose previews are wider than a half (`Hero`, `ItemCard`, `StatRow`, `CommandTable`, `SiteFooter` and `CatalogFilter`), it has the Preview and Code tabs. The theme switch stays on the preview. Without JavaScript the two panels are one after the other at every width.
+
+A long example is collapsed in its code panel, in a tab or in the column: 20 lines show under a fade, with an **Expand code** button, and the copy button still copies the whole file. The collapse is only visual. The text under the fade is in the page and a screen reader reads all of it, and without JavaScript the whole file shows with no button.
 
 ## Foundation
 

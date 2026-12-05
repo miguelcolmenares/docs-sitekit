@@ -55,7 +55,11 @@ describe("the collapsed code panel of an example, in the files that make it", ()
 
 describe("the style of the collapsed code panel", () => {
   const style = stripComments(read("preview-code.css"));
-  const collapsed = style.slice(style.indexOf("[data-example-code]"));
+  // The rules of the collapse end where the rules of the side by side layout begin (see example-split.test.ts).
+  const collapsed = style.slice(
+    style.indexOf("[data-example-code]"),
+    style.indexOf("[data-example][data-split]"),
+  );
 
   it("clips the vertical axis only, so a long line still scrolls sideways", () => {
     expect(collapsed).toMatch(/overflow-y:\s*hidden/);

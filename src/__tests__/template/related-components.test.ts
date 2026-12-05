@@ -165,6 +165,7 @@ describe("the related components of the pages of this project", () => {
 describe("the layout of a component page", () => {
   const layout = read("template/src/presentation/layouts/collections/components.astro");
   const docPage = read("template/src/presentation/layouts/doc-page.astro");
+  const docFoot = read("template/src/presentation/layouts/doc-foot.astro");
 
   it("derives the list from the registry, and writes no list of names by hand", () => {
     expect(layout).toContain("relatedComponents(registry.components, spec.name");
@@ -181,9 +182,11 @@ describe("the layout of a component page", () => {
   });
 
   it("puts the section in a slot of the page, between its text and Previous and Next", () => {
-    const slot = docPage.indexOf('<slot name="after" />');
-    expect(slot).toBeGreaterThan(docPage.indexOf("<PageInfo"));
-    expect(slot).toBeLessThan(docPage.indexOf('aria-label="Previous and next"'));
+    // The slot of the page is passed on to the foot, wherever the foot is drawn, and the foot puts it between the two.
+    expect(docPage.match(/<slot name="after" slot="after" \/>/g)).toHaveLength(2);
+    const slot = docFoot.indexOf('<slot name="after" />');
+    expect(slot).toBeGreaterThan(docFoot.indexOf("<PageInfo"));
+    expect(slot).toBeLessThan(docFoot.indexOf('aria-label="Previous and next"'));
   });
 
   it("keeps the derivation out of the package: it lives in the examples folder and the layout of the collection", () => {

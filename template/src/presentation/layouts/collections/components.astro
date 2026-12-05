@@ -86,9 +86,10 @@ const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-
 ---
 
 <DocPage {...page} html={notes.html} headings={headings}>
-  <section aria-labelledby="preview" class="mt-10">
+  {/* The main example is in the `wide` slot: it takes the room of the right column too, and "On this page" starts under it. */}
+  <section slot="wide" aria-labelledby="preview" class="mt-10">
     <h2 id="preview" class="mb-4 text-[1.65rem] leading-tight font-semibold tracking-tight text-fg-bright">Preview</h2>
-    <ExampleBlock id={`${spec.name}-main`} label={`${spec.title} example`} codeHtml={main.html}>
+    <ExampleBlock id={`${spec.name}-main`} label={`${spec.title} example`} codeHtml={main.html} split={!spec.tabsOnly}>
       <main.Component />
     </ExampleBlock>
   </section>

@@ -32,6 +32,13 @@ export interface PageSpec {
   title: string;
   variants: readonly VariantSpec[];
   tables: readonly TableSpec[];
+  /**
+   * Set when the preview of the main example needs a wider stage than a half of the box, so the page keeps the Preview and
+   * Code tabs at every width. The text is the reason, with the width that was measured. The box splits from 800 px
+   * (`SPLIT_MIN_WIDTH` in `host/split.ts`), and a half is 409 px with both sidebars shown and 497 px at most with the docs menu
+   * hidden. The six pages that have it need 432 to 524 px: the text of a preview is cut, or goes past the edge of its own card.
+   */
+  tabsOnly?: string;
 }
 
 const SITE = "src/presentation/components/site";
@@ -129,6 +136,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "hero",
     title: "Hero",
+    tabsOnly:
+      "Its preview needs a stage of 524 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/hero.astro`, "Props")],
     variants: [
       {
@@ -153,6 +162,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "site-footer",
     title: "SiteFooter",
+    tabsOnly:
+      "Its preview needs a stage of 432 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/site-footer.tsx`, "SiteFooter"),
       fields(`${SITE}/site-footer.tsx`, "FooterColumn"),
@@ -168,6 +179,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "item-card",
     title: "ItemCard",
+    tabsOnly:
+      "Its preview needs a stage of 494 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/item-card.tsx`, "ItemCard"),
       props(`${SITE}/item-card.tsx`, "CardGrid"),
@@ -208,6 +221,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "stat-row",
     title: "StatRow",
+    tabsOnly:
+      "Its preview needs a stage of 446 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/stat-row.tsx`, "StatRow"), fields(`${SITE}/stat-row.tsx`, "StatItem")],
     variants: [
       {
@@ -292,6 +307,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "command-table",
     title: "CommandTable",
+    tabsOnly:
+      "Its preview needs a stage of 436 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [
       props(`${SITE}/command-table.tsx`, "CommandTable"),
       fields(`${SITE}/command-table.tsx`, "CommandRow"),
@@ -331,6 +348,8 @@ export const PAGES: readonly PageSpec[] = [
   {
     name: "catalog-filter",
     title: "CatalogFilter",
+    tabsOnly:
+      "Its preview needs a stage of 438 px, and a half of the box is 409 px with the sidebars shown.",
     tables: [props(`${SITE}/catalog-filter.astro`, "Props")],
     variants: [],
   },

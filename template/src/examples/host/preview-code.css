@@ -40,3 +40,47 @@
   background: linear-gradient(to bottom, transparent, var(--sk-surface));
   pointer-events: none;
 }
+
+/* The main example side by side: the preview on the left and the code on the right, the order of the page, so the keyboard
+   and the eye agree. The script sets `data-split` before the first paint when the box has the width of `split.ts`, and
+   follows it, so none of this is keyed on a media query, because the width that counts is the one of the box, and a page
+   without JavaScript keeps the panels one after the other.
+   The box is one grid of two columns. The bar is above the preview only, and holds the theme switch of the preview. The code
+   panel takes both rows, so the box has one height: the taller of the two. The code is bounded by the collapse of
+   example-collapse.ts (20 lines and a peek), so a long file does not stretch the preview until the visitor opens it. A preview that is taller than the
+   code leaves the code color under the button, and a code that is taller stretches the stage, which keeps the preview at the
+   top. Nothing in the collapse depends on the panels being tabs, so it works in this column as it does in a tab. */
+[data-example][data-split] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+[data-example][data-split] [data-example-bar] {
+  grid-area: 1 / 1;
+  justify-content: flex-end;
+}
+[data-example][data-split] [data-example-panel="preview"] {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+[data-example][data-split] [data-example-stage] {
+  flex: 1 1 auto;
+}
+[data-example][data-split] [data-example-panel="code"] {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: 0;
+  border-left: 1px solid var(--sk-border);
+  background: var(--sk-surface);
+}
+/* The code block is the whole column, so it has no card of its own: no margin, border or radius. These rules have more
+   steps of specificity than the page rules for a code block. */
+[data-example][data-split] [data-example-code] .code-block {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}

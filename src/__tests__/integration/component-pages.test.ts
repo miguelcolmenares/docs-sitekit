@@ -56,11 +56,11 @@ describe("the template that `init` copies", () => {
         readFileSync(join(TEMPLATE, path), "utf8").includes("relatedComponents"),
     );
     expect(withDerivation).toEqual([]);
-    const page = readFileSync(
-      join(TEMPLATE, "src", "presentation", "layouts", "doc-page.astro"),
+    const foot = readFileSync(
+      join(TEMPLATE, "src", "presentation", "layouts", "doc-foot.astro"),
       "utf8",
     );
-    expect(page).toContain('<slot name="after" />');
+    expect(foot).toContain('<slot name="after" />');
   });
 
   it("carries no Anatomy rules: the block is drawn by the layout of the components collection only", () => {
