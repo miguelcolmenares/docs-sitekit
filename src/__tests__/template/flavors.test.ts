@@ -145,19 +145,12 @@ describe("the Vue flavor, in template/flavors/vue", () => {
       "button",
       "callout",
       "card",
-      "command-table",
       "feature-grid",
-      "flow-diagram",
-      "icon",
       "item-card",
-      "page-info",
-      "reference-table",
-      "section-header",
       "separator",
       "sheet",
       "side-card",
       "site-footer",
-      "stat-row",
       "tabs",
       "tooltip",
     ]);
@@ -381,5 +374,324 @@ describe("the interactive islands in Vue: CommandBox and SourceToHtmlTabs", () =
   it("choose no status color: only ToneBadge and Callout do", () => {
     for (const vue of [vueBox, vueTabs])
       expect(vue).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+  });
+});
+
+describe("Batch A in Vue: Icon, SectionHeader, StatRow, PageInfo, FlowDiagram, CommandTable and ReferenceTable", () => {
+  const BATCH = [
+    "icon",
+    "section-header",
+    "stat-row",
+    "page-info",
+    "flow-diagram",
+    "command-table",
+    "reference-table",
+  ] as const;
+  const REACT_SITE = join(SRC, "presentation", "components", "site");
+  const pascal = (name: string) =>
+    name.replace(/(^|-)([a-z0-9])/g, (_, __, char: string) => char.toUpperCase());
+  const reactOf = (name: string) => read(join(REACT_SITE, `${name}.tsx`));
+  const vueOf = (name: string) => read(join(VUE_SITE, `${name}.vue`));
+  const barrelOf = (name: string) => read(join(VUE_SITE, `${name}.ts`));
+
+  /** The class lists of the React file: its quoted strings with a space or a dash, once imports and comments are out. */
+  const classListsOf = (source: string) =>
+    [
+      ...source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*(import|export)\b.*$/gm, "")
+        .matchAll(/"([^"\n]*)"/g),
+    ]
+      .map((match) => match[1]!)
+      .filter((text) => /[ -]/.test(text));
+
+  /** What a React file exports besides the component, and what the plain script of the `.vue` file exports. */
+  const reactExports = (name: string) =>
+    [...reactOf(name).matchAll(/^export (?:interface|const|type) (\w+)/gm)]
+      .map((m) => m[1]!)
+      // `IconProps` extends `LucideProps`, and nothing imports it: in Vue the props are those of the component.
+      .filter((exported) => exported !== "IconProps");
+  const vueExports = (name: string) => {
+    const plain = [...vueOf(name).matchAll(/<script lang="ts">([\s\S]*?)<\/script>/g)]
+      .map((m) => m[1])
+      .join("\n");
+    return [...plain.matchAll(/^export (?:interface|const|type) (\w+)/gm)].map((m) => m[1]!);
+  };
+
+  const props = JSON.parse(read(join(SRC, "examples", "props.json"))) as Record<string, Table[]>;
+  const propsVue = JSON.parse(read(join(SRC, "examples", "props.vue.json"))) as Record<
+    string,
+    Table[]
+  >;
+  interface Row {
+    name: string;
+    type: string;
+    text: string;
+    default?: string;
+    allowed?: string;
+  }
+  interface Table {
+    label: string;
+    rows: Row[];
+  }
+
+  it("has every component of the batch in the registry with a Vue entry, a `.vue` file and the `.ts` that names it", () => {
+    for (const name of BATCH) {
+      expect(registry.components[name]!.flavors?.vue?.files).toEqual([
+        `src/presentation/components/site/${name}.vue`,
+        `src/presentation/components/site/${name}.ts`,
+      ]);
+      expect(existsSync(join(VUE_SITE, `${name}.vue`))).toBe(true);
+      expect(barrelOf(name)).toContain(`export { default as ${pascal(name)}`);
+    }
+  });
+
+  it("keeps the domain in the domain: the registry lists no domain file for a flavor, and Icon imports the brands from there", () => {
+    for (const name of BATCH) {
+      expect(
+        registry.components[name]!.flavors!.vue!.files.filter((file) => !file.includes("/site/")),
+      ).toEqual([]);
+    }
+    expect(vueOf("icon")).toMatch(/from "@\/domain\/brands";/);
+    expect(read(join(VUE_SITE, "icon.vue"))).not.toMatch(/function parseIconName|const BRANDS/);
+  });
+
+  it("has no `client:` directive to ask for: none of them is an island, and no `.astro` file of the kit hydrates one", () => {
+    const pages = files(join(SRC, "pages")).concat(files(join(SRC, "presentation", "layouts")));
+    for (const file of pages.filter((path) => path.endsWith(".astro"))) {
+      const source = read(file);
+      for (const name of BATCH) {
+        expect({
+          file: relative(ROOT, file),
+          hydrated: new RegExp(`<${pascal(name)}\\b[^>]*client:`).test(source),
+        }).toEqual({ file: relative(ROOT, file), hydrated: false });
+      }
+    }
+  });
+
+  for (const name of BATCH.filter((entry) => entry !== "icon")) {
+    describe(pascal(name), () => {
+      it("has the class lists of the React component, character for character", () => {
+        const lists = classListsOf(reactOf(name));
+        expect(lists.length).toBeGreaterThanOrEqual(4);
+        for (const list of lists)
+          expect({ list, inVue: vueOf(name).includes(list) }).toEqual({ list, inVue: true });
+      });
+    });
+  }
+
+  for (const name of BATCH) {
+    describe(`${pascal(name)}, its file and its names`, () => {
+      const vue = vueOf(name);
+
+      it("declares its props as `Props`, which the table of props reads, and reads them without a defineComponent", () => {
+        expect(vue).toMatch(/<script setup lang="ts">/);
+        expect(vue).toMatch(/interface Props \{/);
+        expect(vue).toMatch(/defineProps<Props>\(\)/);
+      });
+
+      it("exports what the React file exports besides the component, from a plain script, and the `.ts` re-exports it", () => {
+        const names = reactExports(name);
+        expect(vueExports(name)).toEqual(names);
+        const barrel = barrelOf(name);
+        for (const exported of names) {
+          const isType = new RegExp(`^export (interface|type) ${exported}\\b`, "m").test(
+            reactOf(name),
+          );
+          expect({
+            exported,
+            reexported: new RegExp(
+              isType
+                ? `export type \\{[^}]*\\b${exported}\\b[^}]*\\}`
+                : `export \\{[^}]*\\b${exported}\\b[^}]*\\}`,
+            ).test(barrel),
+          }).toEqual({ exported, reexported: true });
+        }
+      });
+
+      it("has the props of the React component in its table, with the same description, default and values", () => {
+        const react = props[name]!;
+        const vueTables = propsVue[name]!;
+        expect(vueTables.length).toBe(react.length);
+        react.forEach((table, index) => {
+          const other = vueTables[index]!;
+          expect(other.label).toBe(table.label);
+          const byName = new Map(other.rows.map((row) => [row.name, row]));
+          for (const row of table.rows) {
+            // `children` of React is the default slot of Vue.
+            const twin = byName.get(row.name === "children" ? "default" : row.name);
+            expect({ name: row.name, found: Boolean(twin) }).toEqual({
+              name: row.name,
+              found: true,
+            });
+            expect(twin!.text).toBe(row.text);
+            expect(twin!.default).toBe(row.default);
+            expect(twin!.allowed).toBe(row.allowed);
+            // The type of `lede` is `ReactNode` in React and a string in Vue: an `.astro` file can pass only a string.
+            // `children` is a slot in Vue, so its type is `slot`.
+            const differs = name === "section-header" && ["lede", "children"].includes(row.name);
+            if (!differs) {
+              expect({ name: row.name, type: twin!.type }).toEqual({
+                name: row.name,
+                type: row.type,
+              });
+            }
+          }
+        });
+      });
+    });
+  }
+
+  describe("Icon", () => {
+    const vue = vueOf("icon");
+    const react = reactOf("icon");
+
+    it("turns a name into a lucide icon the way the React component does, with a circle for a name that is none", () => {
+      const pascalCase = (source: string) =>
+        /replace\((\/\(\^\|-\)\(\[a-z0-9\]\)\/g)/.exec(source)?.[1];
+      expect(pascalCase(react)).toBe("/(^|-)([a-z0-9])/g");
+      expect(pascalCase(vue)).toBe(pascalCase(react));
+      expect(react).toContain("icons[toPascal(name) as keyof typeof icons] ?? Circle");
+      expect(vue).toContain("icons[toPascal(name) as keyof typeof icons] ?? Circle");
+    });
+
+    it("draws a brand logo as the React component does: an inline SVG filled with `currentColor`, with a title for a label", () => {
+      for (const text of [
+        'xmlns="http://www.w3.org/2000/svg"',
+        'focusable="false"',
+        "currentColor",
+        "<title",
+      ]) {
+        expect({ text, react: react.includes(text) }).toEqual({ text, react: true });
+        expect({ text, vue: vue.includes(text) }).toEqual({ text, vue: true });
+      }
+      expect(vue).toMatch(/\{ role: "img", "aria-label": label \}/);
+      expect(vue).toMatch(/\{ "aria-hidden": "true" \}/);
+      expect(vue).toMatch(/:fill-rule="path\.fillRule"/);
+    });
+
+    it("takes the props that React takes from `LucideProps`, which it declares itself, and `className`", () => {
+      const names = (propsVue["icon"]![0]!.rows as Row[]).map((row) => row.name);
+      expect(names).toEqual([
+        "name",
+        "label",
+        "brands",
+        "size",
+        "color",
+        "strokeWidth",
+        "absoluteStrokeWidth",
+        "className",
+      ]);
+      expect(vue).toMatch(/size = 24,/);
+      expect(vue).toMatch(/:class="className"/);
+    });
+
+    it("imports the whole icon set from `@lucide/vue` only, which stays on the server because no page hydrates it", () => {
+      expect(vue).toMatch(/import \{ Circle, icons \} from "@lucide\/vue";/);
+      expect(vue).not.toMatch(/lucide-react|DynamicIcon/);
+      expect(vue).not.toMatch(/client:|onMounted|window\.|document\./);
+    });
+  });
+
+  describe("SectionHeader", () => {
+    const vue = vueOf("section-header");
+
+    it("takes `as` for the heading, `className` for the wrapper, and the action as its default slot", () => {
+      expect(vue).toMatch(/as\?: "h1" \| "h2";/);
+      expect(vue).toMatch(/const \{ as: heading = "h2",/);
+      expect(vue).toMatch(/<component\s+:is="heading"/);
+      expect(vue).toMatch(
+        /cn\('mb-10 flex flex-wrap items-end justify-between gap-6', className\)/,
+      );
+      expect(vue).toMatch(/interface Slots \{\s+\/\*\*[\s\S]*?\*\/\s+default\?\(\): unknown;/);
+      expect(vue).toMatch(/defineSlots<Slots>\(\)/);
+      expect(vue).toMatch(/<slot \/>/);
+    });
+
+    it("takes the lede as text: an `.astro` file passes a string to a prop, never an element", () => {
+      expect(vue).toMatch(/lede\?: string;/);
+      expect(reactOf("section-header")).toMatch(/lede\?: React\.ReactNode;/);
+    });
+  });
+
+  describe("StatRow", () => {
+    const vue = vueOf("stat-row");
+    const react = reactOf("stat-row");
+
+    it("limits the count the way the React component does: the same limits, the same tracks and the same error", () => {
+      const limits = (source: string) =>
+        /STAT_LIMITS = (\{ min: \d, max: \d \} as const)/.exec(source)?.[1];
+      expect(limits(vue)).toBe("{ min: 2, max: 5 } as const");
+      expect(limits(vue)).toBe(limits(react));
+      const tracks = (source: string) =>
+        [...source.matchAll(/^\s+(\d): "([^"]+)",$/gm)].map((m) => `${m[1]}=${m[2]}`);
+      expect(tracks(react)).toHaveLength(4);
+      expect(tracks(vue)).toEqual(tracks(react));
+      const message =
+        "`StatRow takes ${STAT_LIMITS.min} to ${STAT_LIMITS.max} stats, got ${stats.length}.`";
+      expect(react).toContain(message);
+      expect(vue).toContain(message);
+      expect(vue).toMatch(/if \(!tracks\) \{\s+throw new Error\(/);
+    });
+
+    it("is a description list: the label is the term, the value its description, and the note a second description", () => {
+      expect(vue).toMatch(/<dl\b/);
+      expect(vue).toMatch(/<dt\b/);
+      expect(vue.match(/<dd\b/g)).toHaveLength(2);
+      expect(vue).toMatch(/<dd v-if="stat\.note"/);
+    });
+  });
+
+  describe("PageInfo", () => {
+    const vue = vueOf("page-info");
+
+    it("leaves the whole line out when it has neither part, and each part when it is not given", () => {
+      expect(vue).toMatch(/v-if="editUrl \|\| updated"/);
+      expect(vue).toMatch(/<a\s+v-if="editUrl"/);
+      expect(vue).toMatch(/<span v-else \/>/);
+      expect(vue).toMatch(/<p v-if="updated"/);
+      expect(vue).toMatch(/<time :datetime="updated\.datetime">/);
+    });
+
+    it("draws the pencil of lucide as a decoration, with the text the React component has", () => {
+      expect(vue).toMatch(/import \{ Pencil \} from "@lucide\/vue";/);
+      expect(vue).toMatch(/<Pencil class="size-3\.5" aria-hidden="true" \/>/);
+      expect(vue).toContain("Edit this page");
+      expect(vue).toContain("Last updated");
+    });
+  });
+
+  describe("ReferenceTable", () => {
+    const vue = vueOf("reference-table");
+    const react = reactOf("reference-table");
+
+    it("has the five headings, in the same order, and a dash for a gap", () => {
+      const headings = '["Key", "Type", "Default", "Allowed values", "Description"]';
+      expect(react).toContain(headings);
+      expect(vue).toContain(headings);
+      expect(vue.match(/\?\? "-"/g)).toHaveLength(2);
+    });
+
+    it("is a scrollable region that a keyboard reaches, with `tabindex` in the HTML and a name", () => {
+      expect(vue).toMatch(/role="region"/);
+      expect(vue).toMatch(/:aria-label="label"/);
+      expect(vue).toMatch(/tabindex="0"/);
+      expect(vue).toMatch(/<caption class="sr-only">\s*\{\{\s*label\s*\}\}/);
+      expect(vue).toMatch(/<th scope="row"/);
+      expect(vue).toMatch(/scope="col"/);
+    });
+  });
+
+  describe("FlowDiagram and CommandTable", () => {
+    it("draw a connector between two steps, and only between two: not after the last one", () => {
+      expect(vueOf("flow-diagram")).toMatch(/v-if="index < steps\.length - 1"/);
+      expect(vueOf("flow-diagram")).toMatch(/aria-hidden="true"/);
+    });
+
+    it("show the detail, the command and the note only when they are given", () => {
+      expect(vueOf("flow-diagram")).toMatch(/v-if="step\.detail"/);
+      expect(vueOf("flow-diagram")).toMatch(/v-if="step\.command"/);
+      expect(vueOf("command-table")).toMatch(/v-if="row\.note"/);
+    });
   });
 });

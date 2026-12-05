@@ -130,6 +130,7 @@ describe("applyFlavor", () => {
     expect(Object.keys(after)).toEqual(Object.keys(after).sort());
     expect(after["vue"]).toMatch(/^\^3\./);
     expect(after["@astrojs/vue"]).toMatch(/^\^7\./);
+    expect(after["@lucide/vue"]).toMatch(/^\^1\./);
     for (const [name, range] of Object.entries(before)) expect(after[name]).toBe(range);
     expect(Object.keys(after).length).toBe(Object.keys(before).length + flavorPackages.length);
   });
@@ -164,5 +165,20 @@ describe("applyFlavor", () => {
       readFileSync(join(site, "src/presentation/components/site/item-card.tsx"), "utf8"),
     ).toMatch(/import \{ ToneBadge \} from "\.\/tone-badge\.tsx";/);
     expect(existsSync(join(site, "src/pages/flavor-tone-badge.astro"))).toBe(true);
+  });
+
+  it("takes the fixture of batch A too: the React files that import Icon name the React file, and a page shows both", () => {
+    apply();
+    const written = callModule<string[]>(RECIPES, "applyRecipe", "vue-batch-a", repo, FIXTURES);
+    expect(written.sort()).toEqual([
+      "react-files-that-import-icon",
+      "site/src/pages/flavor-batch-a.astro",
+    ]);
+    for (const file of ["site-footer", "feature-grid"]) {
+      expect(
+        readFileSync(join(site, `src/presentation/components/site/${file}.tsx`), "utf8"),
+      ).toMatch(/import \{ Icon \} from "\.\/icon\.tsx";/);
+    }
+    expect(existsSync(join(site, "src/pages/flavor-batch-a.astro"))).toBe(true);
   });
 });

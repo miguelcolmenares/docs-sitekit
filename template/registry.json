@@ -82,13 +82,29 @@
         "src/domain/brands/custom-svg.ts"
       ],
       "requires": [],
-      "example": "src/examples/icon"
+      "example": "src/examples/icon",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/icon.vue",
+            "src/presentation/components/site/icon.ts"
+          ]
+        }
+      }
     },
     "section-header": {
       "description": "Mono eyebrow, heading and lede.",
       "files": ["src/presentation/components/site/section-header.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/section-header"
+      "example": "src/examples/section-header",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/section-header.vue",
+            "src/presentation/components/site/section-header.ts"
+          ]
+        }
+      }
     },
     "command-box": {
       "description": "A copyable shell command.",
@@ -133,7 +149,15 @@
       "description": "Two to five numbers, each with a label and a note.",
       "files": ["src/presentation/components/site/stat-row.tsx"],
       "requires": [],
-      "example": "src/examples/stat-row"
+      "example": "src/examples/stat-row",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/stat-row.vue",
+            "src/presentation/components/site/stat-row.ts"
+          ]
+        }
+      }
     },
     "source-to-html": {
       "description": "A Markdown sample of the home page, with its source, its preview and the HTML it builds.",
@@ -157,7 +181,15 @@
       "description": "The line at the foot of a page: an edit link and the date of the last change.",
       "files": ["src/presentation/components/site/page-info.tsx"],
       "requires": [],
-      "example": "src/examples/page-info"
+      "example": "src/examples/page-info",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/page-info.vue",
+            "src/presentation/components/site/page-info.ts"
+          ]
+        }
+      }
     },
     "side-card": {
       "description": "A card of metadata, links and tags beside the text of a detail page, collapsed on a phone.",
@@ -173,19 +205,43 @@
       "description": "A table for a reference: names in code, a type, a default, allowed values and a text, in a scrollable region.",
       "files": ["src/presentation/components/site/reference-table.tsx"],
       "requires": [],
-      "example": "src/examples/reference-table"
+      "example": "src/examples/reference-table",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/reference-table.vue",
+            "src/presentation/components/site/reference-table.ts"
+          ]
+        }
+      }
     },
     "flow-diagram": {
       "description": "Steps in a row that stack on small screens.",
       "files": ["src/presentation/components/site/flow-diagram.tsx"],
       "requires": [],
-      "example": "src/examples/flow-diagram"
+      "example": "src/examples/flow-diagram",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/flow-diagram.vue",
+            "src/presentation/components/site/flow-diagram.ts"
+          ]
+        }
+      }
     },
     "command-table": {
       "description": "A command and what it does.",
       "files": ["src/presentation/components/site/command-table.tsx"],
       "requires": [],
-      "example": "src/examples/command-table"
+      "example": "src/examples/command-table",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/command-table.vue",
+            "src/presentation/components/site/command-table.ts"
+          ]
+        }
+      }
     },
     "callout": {
       "description": "A note, a tip, an important point, a warning or a caution.",

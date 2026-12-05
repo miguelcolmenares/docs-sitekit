@@ -98,6 +98,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "icon",
     title: "Icon",
     tables: [props(`${SITE}/icon.tsx`, "Icon")],
+    vue: [props(`${VUE_SITE}/icon.vue`, "Props")],
     variants: [
       {
         id: "brand",
@@ -120,6 +121,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "section-header",
     title: "SectionHeader",
     tables: [props(`${SITE}/section-header.tsx`, "SectionHeader")],
+    vue: [props(`${VUE_SITE}/section-header.vue`, "Props")],
     variants: [
       {
         id: "page-heading",
@@ -211,6 +213,10 @@ export const PAGES: readonly PageSpec[] = [
     name: "stat-row",
     title: "StatRow",
     tables: [props(`${SITE}/stat-row.tsx`, "StatRow"), fields(`${SITE}/stat-row.tsx`, "StatItem")],
+    vue: [
+      props(`${VUE_SITE}/stat-row.vue`, "Props"),
+      fields(`${VUE_SITE}/stat-row.vue`, "StatItem"),
+    ],
     variants: [
       {
         id: "with-notes",
@@ -245,6 +251,10 @@ export const PAGES: readonly PageSpec[] = [
     tables: [
       props(`${SITE}/flow-diagram.tsx`, "FlowDiagram"),
       fields(`${SITE}/flow-diagram.tsx`, "FlowStep"),
+    ],
+    vue: [
+      props(`${VUE_SITE}/flow-diagram.vue`, "Props"),
+      fields(`${VUE_SITE}/flow-diagram.vue`, "FlowStep"),
     ],
     variants: [
       {
@@ -284,6 +294,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/reference-table.tsx`, "ReferenceTable"),
       fields(`${SITE}/reference-table.tsx`, "ReferenceRow"),
     ],
+    vue: [
+      props(`${VUE_SITE}/reference-table.vue`, "Props"),
+      fields(`${VUE_SITE}/reference-table.vue`, "ReferenceRow"),
+    ],
     variants: [
       {
         id: "long-name",
@@ -298,6 +312,10 @@ export const PAGES: readonly PageSpec[] = [
     tables: [
       props(`${SITE}/command-table.tsx`, "CommandTable"),
       fields(`${SITE}/command-table.tsx`, "CommandRow"),
+    ],
+    vue: [
+      props(`${VUE_SITE}/command-table.vue`, "Props"),
+      fields(`${VUE_SITE}/command-table.vue`, "CommandRow"),
     ],
     variants: [
       {
@@ -344,6 +362,10 @@ export const PAGES: readonly PageSpec[] = [
     tables: [
       props(`${SITE}/page-info.tsx`, "PageInfo"),
       fields(`${SITE}/page-info.tsx`, "PageUpdated"),
+    ],
+    vue: [
+      props(`${VUE_SITE}/page-info.vue`, "Props"),
+      fields(`${VUE_SITE}/page-info.vue`, "PageUpdated"),
     ],
     variants: [
       {

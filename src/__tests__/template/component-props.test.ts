@@ -88,7 +88,8 @@ describe("the generated tables of props", () => {
           const escaped = row.default.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
           expect({
             prop: row.name,
-            agrees: new RegExp(`\\b${row.name}\\s*=\\s*${escaped}`).test(source),
+            // `tone = "neutral"` in a destructuring, or `as: heading = "h2"` renamed.
+            agrees: new RegExp(`\\b${row.name}(?::\\s*\\w+)?\\s*=\\s*${escaped}`).test(source),
           }).toEqual({ prop: row.name, agrees: true });
         }
       });
