@@ -4,9 +4,17 @@ order: 2
 
 # Components
 
-The design system is a set of React components, written in the shadcn style and rendered at build time. Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md).
+The design system is a set of React components, written in the shadcn style and rendered at build time. Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md). Your own components can be Vue or Svelte: see [Use a Vue component](./extend-vue-island.md) and [Use a Svelte component](./extend-svelte-island.md). The components of the kit stay React.
 
-This page is the index of the Components section. Each component below has a page with a live preview that you can show in the other theme, the code that produced it, the command that adds it, a table of its props, each of its variants and its accessibility notes. The preview and the code come from the same file, so they cannot drift apart, and the table is generated from the TypeScript types and the TSDoc of the component.
+This page is the index of the Components section. In the card index at `/components/` each card shows a miniature of the example of its page, drawn small from the real example: the first example, or the `minimal` variant for `Hero` and `CtaBand`, which has no command. `CommandBox`, `SourceToHtml` and `CatalogFilter` run a script, so their cards keep the icon of the group. Each component below has a page with a live preview that you can show in the other theme, the code that produced it, the command that adds it, a table of its props, each of its variants and its accessibility notes. The preview and the code come from the same file, so they cannot drift apart, and the table is generated from the TypeScript types and the TSDoc of the component.
+
+The related components at the foot of a page are derived from `requires` in `template/registry.json`, in both directions and only for entries that have a page, so nobody writes or maintains that list.
+
+A page whose component is used with others, or has parts that repeat or are optional, also has an Anatomy section before its props, with one block that shows how the parts nest. It is written in the notes of the component, and a test checks that every name in it is a component of the registry or an HTML element, see [Change a component](./extend-component.md#show-how-its-parts-nest).
+
+The main example of a page, the one under Preview, takes the room of the column of "On this page" as well as the text column, and "On this page" starts under it. When its box is 800 px wide or more, which is a window of 1100 px or more with both sidebars shown, it shows the preview on the left and the code on the right, with no tabs. Under that width, for every variant, and for the six pages whose previews are wider than a half (`Hero`, `ItemCard`, `StatRow`, `CommandTable`, `SiteFooter` and `CatalogFilter`), it has the Preview and Code tabs. The theme switch stays on the preview. Without JavaScript the two panels are one after the other at every width.
+
+A long example is collapsed in its code panel, in a tab or in the column: 20 lines show under a fade, with an **Expand code** button, and the copy button still copies the whole file. The collapse is only visual. The text under the fade is in the page and a screen reader reads all of it, and without JavaScript the whole file shows with no button.
 
 ## Foundation
 

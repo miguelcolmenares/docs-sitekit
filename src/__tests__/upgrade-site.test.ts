@@ -642,3 +642,165 @@ describe("upgradeSite, a file the kit now names in kebab-case", () => {
     expect(second.conflicts).toEqual([]);
   });
 });
+
+/** The two recipes that add a framework: the packages they declare (the same ranges as `packages.json`) and what they leave in the site. */
+const OWN_FRAMEWORKS = [
+  {
+    name: "Vue",
+    packages: { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" },
+    integration: "vue()",
+    extension: ".vue",
+    island: "src/presentation/tools/vue-counter.vue",
+    page: "src/pages/vue-island.astro",
+    source: "<template><button /></template>\n",
+  },
+  {
+    name: "Svelte",
+    packages: { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" },
+    integration: "svelte()",
+    extension: ".svelte",
+    island: "src/presentation/tools/svelte-counter.svelte",
+    page: "src/pages/svelte-island.astro",
+    source: "<button>Add one</button>\n",
+  },
+];
+
+describe.each(OWN_FRAMEWORKS)(
+  "upgradeSite, a site with $name packages and an integration of its own",
+  (framework) => {
+    const config = (integrations: string, more = "") =>
+      `export default defineConfig({ integrations: [${integrations}]${more} });\n`;
+    const lockOf = (packages: string[]) =>
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: Object.fromEntries(packages.map((p) => [p, {}])),
+      });
+    const KIT_V1: TemplateFile[] = [
+      { path: "package.json", content: pkg({ astro: "^7.0.0", react: "^19.0.0" }) },
+      { path: "package-lock.json", content: lockOf(["node_modules/astro", "node_modules/react"]) },
+      { path: "astro.config.ts", content: config("react(), sitemap()") },
+      { path: "src/same.ts", content: "export const same = 1;\n" },
+    ];
+    /** The kit later: a dependency is bumped, so the manifest and the lock change. The config is the same. */
+    const KIT_BUMP: TemplateFile[] = [
+      { path: "package.json", content: pkg({ astro: "^7.1.0", react: "^19.0.0" }) },
+      {
+        path: "package-lock.json",
+        content: lockOf(["node_modules/astro@7.1", "node_modules/react"]),
+      },
+      KIT_V1[2]!,
+      KIT_V1[3]!,
+    ];
+    /** The kit later: only the config changes. */
+    const KIT_CONFIG: TemplateFile[] = [
+      ...KIT_V1.slice(0, 2),
+      { path: "astro.config.ts", content: config("react(), sitemap(), analytics()") },
+      KIT_V1[3]!,
+    ];
+
+    const OWN_PACKAGES = framework.packages;
+    const OWN_NAMES = Object.keys(OWN_PACKAGES);
+    const OWN: Record<string, string> = {
+      "astro.config.ts": config(
+        `react(), ${framework.integration}, sitemap()`,
+        `, vite: { resolve: { extensions: ["${framework.extension}"] } }`,
+      ),
+      [framework.island]: framework.source,
+      [framework.page]: "---\n---\n<div />\n",
+    };
+    /** The site as `npm install` leaves it after the two packages of the framework: the kit's manifests with them added. */
+    const siteSetup = (newFiles: TemplateFile[]) => {
+      const made = setup({ oldFiles: KIT_V1, newFiles, edits: OWN });
+      const edit = <T>(path: string, change: (json: T) => void) => {
+        const json = JSON.parse(made.fs.readText(`${SITE}/${path}`)) as T;
+        change(json);
+        made.fs.writeText(`${SITE}/${path}`, `${JSON.stringify(json, null, 2)}\n`);
+      };
+      edit<{ dependencies: Record<string, string> }>("package.json", (json) =>
+        Object.assign(json.dependencies, OWN_PACKAGES),
+      );
+      edit<{ packages: Record<string, object> }>("package-lock.json", (json) => {
+        for (const name of OWN_NAMES) json.packages[`node_modules/${name}`] = {};
+      });
+      return made;
+    };
+    const text = (fs: MemoryFileSystem, path: string) => fs.readText(`${SITE}/${path}`);
+    /** Every package the site added is still in the manifest and the lock, and every file of its own is as it was. */
+    const expectOwnWorkKept = (fs: MemoryFileSystem) => {
+      for (const path of Object.keys(OWN)) expect(text(fs, path)).toBe(OWN[path]);
+      expect(JSON.parse(text(fs, "package.json")).dependencies).toMatchObject(OWN_PACKAGES);
+      expect(Object.keys(JSON.parse(text(fs, "package-lock.json")).packages)).toEqual(
+        expect.arrayContaining(OWN_NAMES.map((name) => `node_modules/${name}`)),
+      );
+    };
+
+    it("keeps all three files and has nothing to merge when the kit did not change them", () => {
+      const { fs, lock, lockBefore, upgrade } = siteSetup(KIT_V1);
+      const result = upgrade();
+      expect(result.kept).toEqual([
+        "site/astro.config.ts",
+        "site/package-lock.json",
+        "site/package.json",
+      ]);
+      expect(result.conflicts).toEqual([]);
+      expect(result.retired).toEqual([]);
+      expectOwnWorkKept(fs);
+      for (const path of ["package.json", "package-lock.json", "astro.config.ts"]) {
+        expect(fs.exists(`${SITE}/${path}.sitekit-new`)).toBe(false);
+      }
+      expect(lock().files["package.json"]).toBe(JSON.parse(lockBefore).files["package.json"]);
+    });
+
+    it("leaves the manifest and the lock to merge when the kit bumps a dependency, and keeps every package", () => {
+      const { fs, upgrade } = siteSetup(KIT_BUMP);
+      const result = upgrade();
+      expect(result.conflicts).toEqual(["site/package-lock.json", "site/package.json"]);
+      expect(result.kept).toEqual(["site/astro.config.ts"]);
+      expectOwnWorkKept(fs);
+      expect(JSON.parse(text(fs, "package.json")).dependencies).toMatchObject(OWN_PACKAGES);
+      // The kit's version has the new range and none of the site's packages.
+      const theirs = JSON.parse(text(fs, "package.json.sitekit-new"));
+      expect(theirs.dependencies).toEqual({ astro: "^7.1.0", react: "^19.0.0" });
+      expect(Object.keys(JSON.parse(text(fs, "package-lock.json.sitekit-new")).packages)).toEqual([
+        "node_modules/astro@7.1",
+        "node_modules/react",
+      ]);
+    });
+
+    it("leaves astro.config.ts to merge when the kit changes it, and the integration and the extensions stay", () => {
+      const { fs, upgrade } = siteSetup(KIT_CONFIG);
+      const result = upgrade();
+      expect(result.conflicts).toEqual(["site/astro.config.ts"]);
+      expect(result.kept).toEqual(["site/package-lock.json", "site/package.json"]);
+      expectOwnWorkKept(fs);
+      expect(text(fs, "astro.config.ts")).toContain(framework.integration);
+      expect(text(fs, "astro.config.ts")).toContain(`extensions: ["${framework.extension}"]`);
+      expect(text(fs, "astro.config.ts.sitekit-new")).toBe(KIT_CONFIG[2]!.content);
+    });
+
+    it("does not list the files of the site, such as the island, as retired or deleted", () => {
+      const { upgrade } = siteSetup(KIT_BUMP);
+      const result = upgrade();
+      expect(result.retired).toEqual([]);
+      expect(result.deleted).toEqual([]);
+    });
+
+    it("writes nothing in a dry run, and the lock keeps the hashes of the three files", () => {
+      const { fs, lock, lockBefore, upgrade } = siteSetup(KIT_BUMP);
+      const files = new Map(fs.files);
+      const result = upgrade({ dryRun: true });
+      expect(result.conflicts).toEqual(["site/package-lock.json", "site/package.json"]);
+      expect(new Map(fs.files)).toEqual(files);
+      expect(fs.readText(`${SITE}/${LOCK_FILE}`)).toBe(lockBefore);
+      expect(lock().files["package.json"]).toBeDefined();
+    });
+
+    it("finds the same conflict at the next upgrade, with the same packages", () => {
+      const { fs, upgrade } = siteSetup(KIT_BUMP);
+      upgrade();
+      const second = upgrade();
+      expect(second.conflicts).toEqual(["site/package-lock.json", "site/package.json"]);
+      expectOwnWorkKept(fs);
+    });
+  },
+);

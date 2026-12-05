@@ -1,0 +1,27 @@
+---
+import type { Document } from "@/domain";
+import { PAGE_BY_NAME } from "@/examples/catalog";
+import { exampleFor } from "@/examples/host/examples";
+import CollectionIndex from "@/presentation/layouts/collection-index.astro";
+
+// The index of the "components" collection: the cards of CollectionIndex, each with a miniature of the example of its
+// page in the tile. The example is the real one, drawn small, so it cannot drift. A page whose `miniature` is null
+// keeps its icon. It is a layout of the documentation of this project, so it is not part of a generated site.
+interface Props {
+  title: string;
+  lede?: string;
+  documents: Document[];
+}
+const { documents } = Astro.props;
+
+const previews = Object.fromEntries(
+  documents.flatMap((document) => {
+    const miniature = PAGE_BY_NAME.get(document.slug)?.miniature;
+    if (!miniature) return [];
+    const { Component } = exampleFor(document.slug, miniature.example ?? "example");
+    return [[document.slug, { Component, width: miniature.width }]];
+  }),
+);
+---
+
+<CollectionIndex {...Astro.props} previews={previews} />

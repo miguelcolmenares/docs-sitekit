@@ -123,13 +123,17 @@ export function repositoryLink(url: string): RepositoryLink {
   }
 }
 
-/** Every `icon` value the config uses, in order: the features, then the links of the footer. */
+/** Every `icon` value the config uses, in order: the features, the links of the footer, then the groups of the collections. */
 export function configIcons(config: {
   features: readonly { icon: string }[];
   footer?: { links: readonly { icon?: string }[] };
+  collections?: readonly { groups: readonly { icon?: string | undefined }[] }[];
 }): string[] {
   return [
     ...config.features.map((feature) => feature.icon),
     ...(config.footer?.links ?? []).flatMap((link) => (link.icon ? [link.icon] : [])),
+    ...(config.collections ?? []).flatMap((collection) =>
+      collection.groups.flatMap((group) => (group.icon ? [group.icon] : [])),
+    ),
   ];
 }

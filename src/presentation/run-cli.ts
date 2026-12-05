@@ -220,6 +220,10 @@ function describeUpgrade(result: UpgradeResult, siteDir: string): string {
       next.push(
         `Merge each ${NEW_VERSION_SUFFIX} file into your own (diff the two), then delete the ${NEW_VERSION_SUFFIX} file.`,
       );
+    if (result.conflicts.includes(`${siteDir}/package.json`))
+      next.push(
+        `After you merge package.json (keep the packages you added), run \`npm install\` in ${siteDir}/ to update package-lock.json.`,
+      );
   }
   if (result.options.length > 0 && !result.dryRun)
     next.push(

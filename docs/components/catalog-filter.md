@@ -24,6 +24,15 @@ The index layout, `collection-index.astro`, uses it and is yours to edit. In the
 - The matching is a set of pure functions in `src/domain/filter/`, the same ones that build the page and run in the browser.
 - `sitekit add catalog-filter` restores its component, its script and the matching rules.
 
+## Anatomy
+
+```text {1}
+<CatalogFilter />       once, above the grid
+<CardGrid>
+  <ItemCard />          repeats, with the three data-filter attributes
+</CardGrid>
+```
+
 ## Accessibility
 
 - Without JavaScript every card is shown and the bar is not. The bar is hidden in the HTML, and a one line script right after it shows it, so it is in the first paint and nothing moves.

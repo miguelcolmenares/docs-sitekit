@@ -103,6 +103,35 @@ describe("parseSiteConfig collections", () => {
     );
   });
 
+  it("has no menu key in a collection that does not set one, which the layout reads as shown", () => {
+    expect(parseSiteConfig(withCollections([collection])).collections[0]!.menu).toBeUndefined();
+  });
+
+  it.each(["shown", "hidden"])("accepts %s as the default of the docs menu", (menu) => {
+    expect(parseSiteConfig(withCollections([{ ...collection, menu }])).collections[0]!.menu).toBe(
+      menu,
+    );
+  });
+
+  it("sets the menu of each collection on its own", () => {
+    const config = parseSiteConfig(
+      withCollections([
+        { ...collection, menu: "hidden" },
+        { id: "examples", label: "Examples", dir: "../examples" },
+      ]),
+    );
+    expect(config.collections.map((entry) => entry.menu)).toEqual(["hidden", undefined]);
+  });
+
+  it("names the key and the two values when the menu is not one of them", () => {
+    expect(() => parseSiteConfig(withCollections([{ ...collection, menu: "closed" }]))).toThrow(
+      /collections\.0\.menu[\s\S]*"shown"[\s\S]*"hidden"/,
+    );
+    expect(() => parseSiteConfig(withCollections([{ ...collection, menu: true }]))).toThrow(
+      /collections\.0\.menu/,
+    );
+  });
+
   it("rejects a group with no items, and a key that is not declared", () => {
     expect(() =>
       parseSiteConfig(withCollections([{ ...collection, groups: [{ name: "x", items: [] }] }])),

@@ -80,6 +80,11 @@ const tone = z.enum(["neutral", "brand", "success", "warn"]);
 const group = z.strictObject({
   name: z.string().min(1).describe("The heading of the group."),
   tone: tone.default("neutral").describe("The tone of the badge on the cards of the group."),
+  icon: iconName
+    .optional()
+    .describe(
+      "The icon of the tile on the cards of the group: a lucide icon, `brand:<slug>` for a logo that ships, or `brand:custom/<name>` for your own logo in the `brands` folder. Without it the cards of the group show `file-text`.",
+    ),
   /** Slugs of the pages in the group, in the order they appear. */
   items: z
     .array(z.string().min(1))
@@ -127,6 +132,19 @@ const collection = z.strictObject({
     .default([])
     .describe(
       "Headings that sort the pages of the collection. When there is any group, every page must be in one.",
+    ),
+  /**
+   * Whether the docs menu of this collection is open for a visitor who has not chosen. Optional, and a missing key
+   * is "shown": the layout reads it so, which keeps a config written before the key unchanged.
+   */
+  menu: z
+    .enum(["shown", "hidden"])
+    .optional()
+    // Documentation only: the layout reads a missing key as "shown", so the schema adds no value to the parsed
+    // config, and the reference shows the behaviour default in its Default column.
+    .meta({ default: "shown" })
+    .describe(
+      "Whether the docs menu on the left of a page of this collection is `shown` (when the key is missing) or `hidden` for a visitor who has not chosen yet. A choice the visitor made with the button wins, on every page of the site. Without JavaScript the menu is always shown.",
     ),
 });
 
