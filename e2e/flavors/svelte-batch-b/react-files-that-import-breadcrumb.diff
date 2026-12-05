@@ -1,0 +1,11 @@
+--- a/site/src/presentation/components/site/breadcrumbs.tsx
++++ b/site/src/presentation/components/site/breadcrumbs.tsx
+@@ -6,7 +6,7 @@
+   BreadcrumbList,
+   BreadcrumbPage,
+   BreadcrumbSeparator,
+-} from "@/presentation/components/ui/breadcrumb";
++} from "@/presentation/components/ui/breadcrumb.tsx";
+ 
+ /** The trail from the home page to the current page. The last item is the page itself and has no link. */
+ export function Breadcrumbs({

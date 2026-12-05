@@ -196,6 +196,10 @@ check(
         `template/flavors/svelte/src/presentation/components/site/${name}.svelte`,
         `template/flavors/svelte/src/presentation/components/site/${name}.ts`,
       ]),
+      "template/flavors/svelte/src/presentation/components/site/site-footer.svelte",
+      "template/flavors/svelte/src/presentation/components/site/card-grid.svelte",
+      "template/flavors/svelte/src/presentation/components/ui/button.svelte",
+      "template/flavors/svelte/src/presentation/components/ui/breadcrumb-list.svelte",
     ]) {
       assert(packedPaths.includes(required), `missing ${required}`);
     }
@@ -1948,16 +1952,14 @@ check(
   },
 );
 
-console.log(
-  "5g/6 The Svelte flavor: ToneBadge, the two islands and Batch A in Svelte, in a site made by init",
-);
+console.log("5g/6 The Svelte flavor: the components of the site in Svelte, in a site made by init");
 // The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
 // the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
 // that the folder in the package builds. The page of the first fixture shows the Svelte badge and the React badge side by
 // side, and e2e/specs/flavor-svelte.spec.ts compares them. The page of the second shows each interactive island in Svelte
 // and in React, and e2e/specs/flavor-svelte-islands.spec.ts drives both. The page of the third shows each component of
-// Batch A in Svelte and in React, and flavor-svelte.spec.ts compares those too. The site is `flavor-svelte`, served under
-// /flavor-svelte/.
+// Batch A in Svelte and in React, and flavor-svelte.spec.ts compares those too, and so does the page of the fourth for
+// Batch B and the two primitives. The site is `flavor-svelte`, served under /flavor-svelte/.
 const SVELTE_REPO = join(WORK, "flavor-svelte-repo");
 const SVELTE_SITE = join(SVELTE_REPO, "site");
 const svelteKit = (args) => run("node", [CLI, ...args], { cwd: SVELTE_REPO });
@@ -1996,6 +1998,7 @@ const svelteApplied = applyFlavor(
 applyRecipe("svelte-tone-badge", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
 applyRecipe("svelte-islands", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
 applyRecipe("svelte-batch-a", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("svelte-batch-b", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: SVELTE_SITE });
 check(
   "svelte flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
@@ -2076,6 +2079,24 @@ check("svelte flavor: the site builds, passes check --dist, and has a page of ea
       `batch A has no section for ${name}`,
     );
   }
+  const batchB = join(SVELTE_SITE, "dist", "flavor-batch-b", "index.html");
+  assert(existsSync(batchB), "no page for the fixture of batch B");
+  const batchBHtml = readFileSync(batchB, "utf8");
+  for (const name of [
+    "feature-grid",
+    "item-card",
+    "callout",
+    "breadcrumbs",
+    "breadcrumb",
+    "button",
+    "side-card",
+    "site-footer",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchBHtml),
+      `batch B has no section for ${name}`,
+    );
+  }
   assert(
     /Safe to publish/.test(svelteKit(["check", "--dist", "site/dist"])),
     "check --dist failed",
@@ -2113,6 +2134,7 @@ check(
     for (const page of [
       "flavor-tone-badge/index.html",
       "flavor-batch-a/index.html",
+      "flavor-batch-b/index.html",
       "docs/getting-started/index.html",
     ]) {
       const { html, scripts } = svelteLoadedBy(page);
