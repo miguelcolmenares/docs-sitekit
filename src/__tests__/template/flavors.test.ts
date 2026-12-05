@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import ts from "typescript";
 
 const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE = join(ROOT, "template");
@@ -35,22 +36,7 @@ const siteOf = (name: FlavorName) => join(folderOf(name), ...SITE_PATH);
  * primitives that no file of the site imports stay on every list (not in scope of the plans #129 and #142).
  */
 const REACT_ONLY: Record<FlavorName, string[]> = {
-  vue: [
-    "badge",
-    "breadcrumb",
-    "breadcrumbs",
-    "button",
-    "callout",
-    "card",
-    "feature-grid",
-    "item-card",
-    "separator",
-    "sheet",
-    "side-card",
-    "site-footer",
-    "tabs",
-    "tooltip",
-  ],
+  vue: ["badge", "card", "separator", "sheet", "tabs", "tooltip"],
   svelte: [
     "badge",
     "breadcrumb",
@@ -130,7 +116,12 @@ function resolveLocal(from: string, specifier: string): string | undefined {
   const bases = specifier.startsWith("@/")
     ? [...own.map((name) => join(srcOf(name), specifier.slice(2))), join(SRC, specifier.slice(2))]
     : specifier.startsWith(".")
-      ? [join(dirname(from), specifier)]
+      ? // A file next to a flavor file may be the template's own: `button.ts` imports `./button-variants`, which a site has
+        // in the same folder, and which the flavor does not repeat.
+        [
+          join(dirname(from), specifier),
+          ...own.map((name) => join(SRC, relative(srcOf(name), dirname(from)), specifier)),
+        ]
       : [];
   if (bases.length === 0) return undefined;
   const found = bases
@@ -937,6 +928,425 @@ describe("Batch A in Vue: Icon, SectionHeader, StatRow, PageInfo, FlowDiagram, C
     });
   });
 });
+
+describe("Batch B in Vue: FeatureGrid, ItemCard, Callout, Breadcrumbs, SideCard, SiteFooter, and the button and breadcrumb primitives", () => {
+  const BATCH = [
+    "feature-grid",
+    "item-card",
+    "callout",
+    "breadcrumbs",
+    "side-card",
+    "site-footer",
+  ] as const;
+  const REACT_SITE = join(SRC, "presentation", "components", "site");
+  const REACT_UI = join(SRC, "presentation", "components", "ui");
+  const VUE_UI = join(VUE_SRC, "presentation", "components", "ui");
+  const BREADCRUMB_PARTS = [
+    "breadcrumb",
+    "breadcrumb-list",
+    "breadcrumb-item",
+    "breadcrumb-link",
+    "breadcrumb-page",
+    "breadcrumb-separator",
+    "breadcrumb-ellipsis",
+  ];
+  const pascal = (name: string) =>
+    name.replace(/(^|-)([a-z0-9])/g, (_, __, char: string) => char.toUpperCase());
+  const reactOf = (name: string) => read(join(REACT_SITE, `${name}.tsx`));
+  const vueOf = (name: string) => read(join(VUE_SITE, `${name}.vue`));
+  const barrelOf = (name: string) => read(join(VUE_SITE, `${name}.ts`));
+  /** Every Vue file that makes up a React file: `ItemCard` and `CardGrid` share `item-card.tsx`. */
+  const vueFilesOf = (name: string) =>
+    name === "item-card" ? ["item-card", "card-grid"].map(vueOf) : [vueOf(name)];
+
+  const listsOf = (source: string) =>
+    [
+      ...source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "")
+        .replace(/^\s*(import|export)\b.*$/gm, "")
+        .matchAll(/"([^"\n]*)"/g),
+    ]
+      .map((match) => match[1]!)
+      .filter((text) => /[ -]/.test(text));
+
+  /** What the plain `<script lang="ts">` block of a `.vue` file defines, run: its exported values. */
+  const plainScriptOf = (source: string) => {
+    const block = /<script lang="ts">([\s\S]*?)<\/script>/.exec(source)![1]!;
+    const { outputText } = ts.transpileModule(block, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const exports: Record<string, unknown> = {};
+    new Function("exports", outputText)(exports);
+    return exports;
+  };
+
+  const props = JSON.parse(read(join(SRC, "examples", "props.json"))) as Record<string, Table[]>;
+  const propsVue = JSON.parse(read(join(SRC, "examples", "props.vue.json"))) as Record<
+    string,
+    Table[]
+  >;
+  interface Row {
+    name: string;
+    type: string;
+    text: string;
+    default?: string;
+    allowed?: string;
+  }
+  interface Table {
+    label: string;
+    rows: Row[];
+  }
+
+  it("has a Vue entry in the registry for each component and primitive, with the files that make it", () => {
+    for (const name of BATCH) {
+      const files = registry.components[name]!.flavors!.vue!.files;
+      expect(files.length).toBeGreaterThanOrEqual(2);
+      expect(files).toContain(`src/presentation/components/site/${name}.vue`);
+      expect(files).toContain(`src/presentation/components/site/${name}.ts`);
+      expect(barrelOf(name)).toContain(`export { default as ${pascal(name)}`);
+    }
+    expect(registry.components["item-card"]!.flavors!.vue!.files).toEqual([
+      "src/presentation/components/site/item-card.vue",
+      "src/presentation/components/site/card-grid.vue",
+      "src/presentation/components/site/item-card.ts",
+    ]);
+    expect(registry.components["button"]!.flavors!.vue!.files).toEqual([
+      "src/presentation/components/ui/button.vue",
+      "src/presentation/components/ui/button.ts",
+    ]);
+    expect(registry.components["breadcrumb"]!.flavors!.vue!.files).toEqual([
+      ...BREADCRUMB_PARTS.map((part) => `src/presentation/components/ui/${part}.vue`),
+      "src/presentation/components/ui/breadcrumb.ts",
+    ]);
+  });
+
+  it("is the whole flavor: every component of the site that has a `.tsx` file has a Vue entry too, but the six primitives no page imports", () => {
+    const missing = Object.entries(registry.components)
+      .filter(([, entry]) => entry.files.some((file) => file.endsWith(".tsx")))
+      .filter(([, entry]) => !entry.flavors?.vue)
+      .map(([name]) => name)
+      .sort();
+    expect(missing).toEqual(["badge", "card", "separator", "sheet", "tabs", "tooltip"]);
+  });
+
+  it("keeps the domain in the domain: no flavor file defines a type or a rule that the domain has", () => {
+    expect(vueOf("item-card")).toMatch(/import type \{ Tone \} from "@\/domain";/);
+    expect(vueOf("feature-grid")).toMatch(/from "@\/domain\/brands";/);
+    expect(vueOf("site-footer")).toMatch(/from "@\/domain\/brands";/);
+  });
+
+  for (const name of BATCH) {
+    describe(`${pascal(name)}, its file and its names`, () => {
+      it("has the class lists of the React component, character for character", () => {
+        const lists = listsOf(reactOf(name));
+        // `Breadcrumbs` has one class list of its own: the rest is in the primitive.
+        expect(lists.length).toBeGreaterThanOrEqual(name === "breadcrumbs" ? 1 : 3);
+        const vue = vueFilesOf(name).join("\n");
+        for (const list of lists)
+          expect({ list, inVue: vue.includes(list) }).toEqual({ list, inVue: true });
+      });
+
+      it("declares its props as `Props`, which the table of props reads", () => {
+        for (const vue of vueFilesOf(name)) {
+          expect(vue).toMatch(/<script setup lang="ts">/);
+          expect(vue).toMatch(/interface Props \{|interface Props extends /);
+          expect(vue).toMatch(/defineProps<Props>\(\)/);
+        }
+      });
+
+      it("re-exports from its `.ts` everything that the React file exports", () => {
+        const barrel = barrelOf(name);
+        const names = [
+          ...reactOf(name).matchAll(/^export (?:function|interface|const|type) (\w+)/gm),
+        ].map((m) => m[1]!);
+        expect(names.length).toBeGreaterThan(0);
+        for (const exported of names)
+          expect({ exported, reexported: new RegExp(`\\b${exported}\\b`).test(barrel) }).toEqual({
+            exported,
+            reexported: true,
+          });
+        expect(barrel).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+      });
+
+      it("has the props of the React component in its table, with the same description, default and values", () => {
+        const react = props[name]!;
+        const vueTables = propsVue[name]!;
+        expect(vueTables.length).toBe(react.length);
+        react.forEach((table, index) => {
+          const other = vueTables[index]!;
+          expect(other.label).toBe(table.label);
+          const byName = new Map(other.rows.map((row) => [row.name, row]));
+          for (const row of table.rows) {
+            // `children` of React is the default slot of Vue.
+            const twin = byName.get(row.name === "children" ? "default" : row.name);
+            expect({ name: row.name, found: Boolean(twin) }).toEqual({
+              name: row.name,
+              found: true,
+            });
+            expect(twin!.text).toBe(row.text);
+            expect(twin!.default).toBe(row.default);
+            expect(twin!.allowed).toBe(row.allowed);
+            if (row.name !== "children") {
+              expect({ name: row.name, type: twin!.type }).toEqual({
+                name: row.name,
+                type: row.type,
+              });
+            }
+          }
+        });
+      });
+    });
+  }
+
+  it("has no `client:` directive to ask for: none of them is an island, and no `.astro` file of the kit hydrates one", () => {
+    const pages = files(join(SRC, "pages")).concat(files(join(SRC, "presentation", "layouts")));
+    for (const file of pages.filter((path) => path.endsWith(".astro"))) {
+      const source = read(file);
+      for (const name of [...BATCH.map(pascal), "CardGrid", "Button"]) {
+        expect({
+          file: relative(ROOT, file),
+          hydrated: new RegExp(`<${name}\\b[^>]*client:`).test(source),
+        }).toEqual({ file: relative(ROOT, file), hydrated: false });
+      }
+    }
+  });
+
+  describe("ItemCard and CardGrid", () => {
+    it("takes `className` and puts it last, and the whole card is the link", () => {
+      const vue = vueOf("item-card");
+      expect(vue).toMatch(/cn\(\s*'group flex h-full[^']*',\s*className,?\s*\)/);
+      expect(vue).toMatch(/<a\s+:href="href"/);
+      expect(vue).toMatch(/\bclassName\?: string;/);
+      expect(read(join(VUE_SITE, "card-grid.vue"))).toMatch(
+        /cn\('grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3', className\)/,
+      );
+    });
+
+    it("lets any other attribute of a link, such as `data-filter-item`, fall to the anchor", () => {
+      const vue = vueOf("item-card");
+      expect(vue).toMatch(
+        /interface Props extends \/\* @vue-ignore \*\/ Omit<AnchorHTMLAttributes, "title"> \{/,
+      );
+      expect(vue).not.toMatch(/inheritAttrs\s*[:=]\s*false/);
+    });
+
+    it("draws the badge with ToneBadge only when it has text, the paragraph only when it has a description", () => {
+      const vue = vueOf("item-card");
+      expect(vue).toMatch(/import ToneBadge from "\.\/tone-badge\.vue";/);
+      expect(vue).toMatch(/<div v-if="badge" class="mb-4">/);
+      expect(vue).toMatch(/<ToneBadge :tone="tone" dot>/);
+      expect(vue).toMatch(/<p v-if="description"/);
+      expect(vue).toMatch(/aria-hidden="true"/);
+    });
+
+    it("names both components from the one path that the layouts import", () => {
+      const barrel = barrelOf("item-card");
+      expect(barrel).toMatch(/export \{ default as ItemCard \} from "\.\/item-card\.vue";/);
+      expect(barrel).toMatch(/export \{ default as CardGrid \} from "\.\/card-grid\.vue";/);
+    });
+  });
+
+  describe("Callout", () => {
+    const vue = vueOf("callout");
+    const react = reactOf("callout");
+
+    it("has the five kinds, in the same order, with the same label, tone and edge", () => {
+      const kinds = (source: string) =>
+        [
+          ...source
+            .replace(/\s+/g, " ")
+            .matchAll(
+              /(note|tip|important|warning|caution): \{ icon: (\w+), label: "(\w+)", tone: "([\w-]+)", edge: "([\w-]+)"/g,
+            ),
+        ].map((m) => m.slice(1).join("|"));
+      expect(kinds(react)).toHaveLength(5);
+      expect(kinds(vue)).toEqual(kinds(react));
+    });
+
+    it("chooses its status colors in this file, where the rule test reads them", () => {
+      expect(vue).toMatch(/text-success/);
+      expect(vue).toMatch(/text-warn/);
+      expect(vue).toMatch(/text-destructive/);
+      expect(barrelOf("callout")).not.toMatch(
+        /\b(text|bg|border)-(success|warn|danger|destructive)\b/,
+      );
+    });
+
+    it("is a note and not an alert, with `data-callout`, and says its title or the name of the kind", () => {
+      expect(vue).toMatch(/role="note"/);
+      expect(vue).toMatch(/:data-callout="kind"/);
+      expect(vue).not.toMatch(/role="alert"/);
+      expect(vue).toMatch(/title \?\? kinds\[kind\]\.label/);
+      expect(vue).toMatch(/aria-hidden="true"/);
+    });
+  });
+
+  describe("Breadcrumbs and the breadcrumb primitive", () => {
+    const vue = vueOf("breadcrumbs");
+
+    it("draws a separator between two items and not after the last, and a link only for an item with an `href`", () => {
+      expect(vue).toMatch(/<BreadcrumbSeparator v-if="index < items\.length - 1" \/>/);
+      expect(vue).toMatch(/<BreadcrumbLink\s+v-if="item\.href"/);
+      expect(vue).toMatch(/<BreadcrumbPage v-else>/);
+      expect(vue).toContain("inline-flex min-h-11 items-center md:min-h-6");
+    });
+
+    it("imports the primitive from the path of the React file, and no React", () => {
+      expect(vue).toMatch(/from "@\/presentation\/components\/ui\/breadcrumb";/);
+      expect(vue).not.toMatch(/from "react"|radix-ui/);
+    });
+
+    it("has the seven parts of the React file, each with its `data-slot`, its classes and its roles", () => {
+      const react = read(join(REACT_UI, "breadcrumb.tsx"));
+      const parts = BREADCRUMB_PARTS.map((part) => read(join(VUE_UI, `${part}.vue`)));
+      const slots = (source: string) =>
+        [...source.matchAll(/data-slot="([\w-]+)"/g)].map((m) => m[1]);
+      expect(slots(react)).toEqual(BREADCRUMB_PARTS);
+      expect(parts.flatMap(slots)).toEqual(BREADCRUMB_PARTS);
+      for (const list of listsOf(react).filter((text) => text !== "breadcrumb")) {
+        expect({ list, inVue: parts.some((part) => part.includes(list)) }).toEqual({
+          list,
+          inVue: true,
+        });
+      }
+      for (const attribute of [
+        'aria-label="breadcrumb"',
+        'role="presentation"',
+        'role="link"',
+        'aria-disabled="true"',
+        'aria-current="page"',
+      ]) {
+        expect({ attribute, inVue: parts.some((part) => part.includes(attribute)) }).toEqual({
+          attribute,
+          inVue: true,
+        });
+      }
+      const barrel = read(join(VUE_UI, "breadcrumb.ts"));
+      for (const part of ["Breadcrumb", ...BREADCRUMB_PARTS.slice(1).map(pascal)]) {
+        expect(barrel).toMatch(new RegExp(`export \\{ default as ${part} \\}`));
+        expect(react).toMatch(new RegExp(`\\b${part}\\b`));
+      }
+    });
+
+    it("leaves `asChild` out, because no file of the site passes it and a Radix slot does not take an Astro child", () => {
+      const sources = [...BREADCRUMB_PARTS, "button"].map((part) =>
+        read(join(VUE_UI, `${part}.vue`)),
+      );
+      for (const source of sources) {
+        // The comments say why the prop is left out, so they are not part of what is checked.
+        expect(source.replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/asChild|Slot\b|radix/);
+      }
+      const used = files(join(SRC, "presentation"))
+        .concat(files(join(SRC, "pages")))
+        .filter((file) => /\.(astro|tsx)$/.test(file) && !file.includes("/ui/"))
+        .filter((file) => /\basChild\b/.test(read(file)));
+      expect(used.map((file) => relative(ROOT, file))).toEqual([]);
+      for (const table of [...propsVue["breadcrumbs"]!, ...propsVue["button"]!])
+        expect(table.rows.map((row) => row.name)).not.toContain("asChild");
+    });
+  });
+
+  describe("Button", () => {
+    const vue = read(join(VUE_UI, "button.vue"));
+    const barrel = read(join(VUE_UI, "button.ts"));
+
+    it("uses `buttonVariants` of the file with no React in it, and sets the three `data-` attributes of the React button", () => {
+      expect(vue).toMatch(
+        /import \{ buttonVariants \} from "@\/presentation\/components\/ui\/button-variants";/,
+      );
+      expect(vue).toMatch(/cn\(buttonVariants\(\{ variant, size, className \}\)\)/);
+      expect(vue).toMatch(/data-slot="button"/);
+      expect(vue).toMatch(/:data-variant="variant"/);
+      expect(vue).toMatch(/:data-size="size"/);
+      expect(vue).not.toMatch(/from "react"|radix-ui|class-variance-authority/);
+    });
+
+    it("has the same defaults as the React button, and takes the attributes of a `<button>` without declaring them", () => {
+      const react = read(join(REACT_UI, "button.tsx"));
+      expect(react).toMatch(/variant = "default",\s+size = "default"/);
+      expect(vue).toMatch(
+        /const \{ variant = "default", size = "default", className \} = defineProps<Props>\(\)/,
+      );
+      expect(vue).toMatch(/interface Props extends \/\* @vue-ignore \*\/ ButtonHTMLAttributes \{/);
+      expect(vue).not.toMatch(/inheritAttrs\s*[:=]\s*false/);
+    });
+
+    it("is reached by `{ Button, buttonVariants }` from a path with no extension, through a `.ts`", () => {
+      expect(barrel).toMatch(/export \{ default as Button \} from "\.\/button\.vue";/);
+      expect(barrel).toMatch(/export \{ buttonVariants \} from "\.\/button-variants";/);
+    });
+  });
+
+  describe("SideCard", () => {
+    const vue = vueOf("side-card");
+    const plain = plainScriptOf(vue) as {
+      SIDE_CARD_VISIBLE_ROWS: number;
+      sideCardHasMore: (card: { rows: unknown[]; links: unknown[]; tags: string[] }) => boolean;
+    };
+    const rows = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ label: `L${i}`, value: `V${i}` }));
+
+    it("shows three rows on a phone, as the React card does, and has something to expand only past them", () => {
+      expect(plain.SIDE_CARD_VISIBLE_ROWS).toBe(3);
+      expect(plain.sideCardHasMore({ rows: rows(3), links: [], tags: [] })).toBe(false);
+      expect(plain.sideCardHasMore({ rows: rows(3), links: [], tags: ["a"] })).toBe(true);
+      expect(plain.sideCardHasMore({ rows: rows(3), links: [{}], tags: [] })).toBe(true);
+      expect(plain.sideCardHasMore({ rows: rows(4), links: [], tags: [] })).toBe(true);
+    });
+
+    it("marks what a phone hides, and gives the button the attributes that the page script and the style read", () => {
+      expect(vue).toMatch(/data-side-card="true"/);
+      expect(vue).toMatch(/:data-extra="index >= SIDE_CARD_VISIBLE_ROWS \? '' : undefined"/);
+      expect(vue).toMatch(/data-side-card-toggle="true"/);
+      expect(vue).toMatch(/\bhidden\b/);
+      expect(vue).toMatch(/aria-expanded="false"/);
+      expect(vue).toMatch(/type="button"/);
+      expect(vue).toContain("min-h-11");
+      expect(vue).toMatch(/<dl v-if="rows\.length > 0"/);
+    });
+
+    it("has no script of its own: the script of the page, which does not change, runs it", () => {
+      expect(vue).not.toMatch(/onMounted|document\.|window\./);
+      expect(vue).toContain("presentation/side-card/side-card.ts");
+    });
+  });
+
+  describe("SiteFooter", () => {
+    const vue = vueOf("site-footer");
+
+    it("gives the grid one explicit track for the brand and one for each column, at least one", () => {
+      const formula = "`minmax(0,2fr) repeat(${Math.max(columns.length, 1)}, minmax(0,1fr))`";
+      expect(reactOf("site-footer")).toContain(formula);
+      expect(vue).toContain(formula);
+    });
+
+    it("opens an external link in a new tab with `noopener noreferrer`, and only an external one", () => {
+      expect(vue).toMatch(/:target="link\.external \? '_blank' : undefined"/);
+      expect(vue).toMatch(/:rel="link\.external \? 'noopener noreferrer' : undefined"/);
+      expect(vue).toMatch(/<ArrowUpRight v-if="link\.external"/);
+    });
+
+    it("draws an icon before the label with `Icon`, and links the version only when it has an `href`", () => {
+      expect(vue).toMatch(/import Icon from "\.\/icon\.vue";/);
+      expect(vue).toMatch(/<Icon\s+v-if="link\.icon"/);
+      expect(vue).toMatch(/v-if="version\.href"/);
+      expect(vue).toMatch(/<template v-else>\{\{ version\.label \}\}<\/template>/);
+    });
+  });
+
+  describe("FeatureGrid", () => {
+    it("draws each icon with `Icon`, hidden from assistive technology by it, and passes the custom logos on", () => {
+      const vue = vueOf("feature-grid");
+      expect(vue).toMatch(/import Icon from "\.\/icon\.vue";/);
+      expect(vue).toMatch(
+        /<Icon :name="feature\.icon" :brands="brands" class-name="size-4\.5" \/>/,
+      );
+      expect(vue).toMatch(/<h3 /);
+    });
+  });
+});
+
 
 describe("Batch A in Svelte: Icon, SectionHeader, StatRow, PageInfo, FlowDiagram, CommandTable and ReferenceTable", () => {
   const BATCH = [

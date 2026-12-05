@@ -47,6 +47,7 @@ export interface PageSpec {
 const SITE = "src/presentation/components/site";
 const VUE_SITE = "flavors/vue/src/presentation/components/site";
 const SVELTE_SITE = "flavors/svelte/src/presentation/components/site";
+const VUE_UI = "flavors/vue/src/presentation/components/ui";
 const props = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "props" });
 const fields = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "fields" });
 
@@ -59,6 +60,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "button",
     title: "Button",
     tables: [props("src/presentation/components/ui/button.tsx", "Button")],
+    vue: [props(`${VUE_UI}/button.vue`, "Props")],
     variants: [
       {
         id: "variants",
@@ -175,6 +177,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/site-footer.tsx`, "SiteFooter"),
       fields(`${SITE}/site-footer.tsx`, "FooterColumn"),
     ],
+    vue: [
+      props(`${VUE_SITE}/site-footer.vue`, "Props"),
+      fields(`${VUE_SITE}/site-footer.vue`, "FooterColumn"),
+    ],
     variants: [
       {
         id: "minimal",
@@ -190,6 +196,7 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/item-card.tsx`, "ItemCard"),
       props(`${SITE}/item-card.tsx`, "CardGrid"),
     ],
+    vue: [props(`${VUE_SITE}/item-card.vue`, "Props"), props(`${VUE_SITE}/card-grid.vue`, "Props")],
     variants: [
       {
         id: "badge",
@@ -209,6 +216,10 @@ export const PAGES: readonly PageSpec[] = [
     tables: [
       props(`${SITE}/feature-grid.tsx`, "FeatureGrid"),
       fields(`${SITE}/feature-grid.tsx`, "FeatureItem"),
+    ],
+    vue: [
+      props(`${VUE_SITE}/feature-grid.vue`, "Props"),
+      fields(`${VUE_SITE}/feature-grid.vue`, "FeatureItem"),
     ],
     variants: [
       {
@@ -286,6 +297,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "callout",
     title: "Callout",
     tables: [props(`${SITE}/callout.tsx`, "Callout")],
+    vue: [props(`${VUE_SITE}/callout.vue`, "Props")],
     variants: [
       {
         id: "kinds",
@@ -302,6 +314,11 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/side-card.tsx`, "SideCard"),
       fields(`${SITE}/side-card.tsx`, "SideCardRow"),
       fields(`${SITE}/side-card.tsx`, "SideCardLink"),
+    ],
+    vue: [
+      props(`${VUE_SITE}/side-card.vue`, "Props"),
+      fields(`${VUE_SITE}/side-card.vue`, "SideCardRow"),
+      fields(`${VUE_SITE}/side-card.vue`, "SideCardLink"),
     ],
     variants: [],
   },
@@ -369,6 +386,7 @@ export const PAGES: readonly PageSpec[] = [
     name: "breadcrumbs",
     title: "Breadcrumbs",
     tables: [props(`${SITE}/breadcrumbs.tsx`, "Breadcrumbs")],
+    vue: [props(`${VUE_SITE}/breadcrumbs.vue`, "Props")],
     variants: [
       {
         id: "current-only",

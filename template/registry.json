@@ -15,7 +15,15 @@
         "src/presentation/components/ui/button-variants.ts"
       ],
       "requires": ["cn"],
-      "example": "src/examples/button"
+      "example": "src/examples/button",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/ui/button.vue",
+            "src/presentation/components/ui/button.ts"
+          ]
+        }
+      }
     },
     "badge": {
       "description": "Badge, from shadcn/ui.",
@@ -45,7 +53,21 @@
     "breadcrumb": {
       "description": "Breadcrumb, from shadcn/ui.",
       "files": ["src/presentation/components/ui/breadcrumb.tsx"],
-      "requires": ["cn"]
+      "requires": ["cn"],
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/ui/breadcrumb.vue",
+            "src/presentation/components/ui/breadcrumb-list.vue",
+            "src/presentation/components/ui/breadcrumb-item.vue",
+            "src/presentation/components/ui/breadcrumb-link.vue",
+            "src/presentation/components/ui/breadcrumb-page.vue",
+            "src/presentation/components/ui/breadcrumb-separator.vue",
+            "src/presentation/components/ui/breadcrumb-ellipsis.vue",
+            "src/presentation/components/ui/breadcrumb.ts"
+          ]
+        }
+      }
     },
     "sheet": {
       "description": "Sheet, from shadcn/ui.",
@@ -150,7 +172,16 @@
       "description": "ItemCard and CardGrid for catalogs.",
       "files": ["src/presentation/components/site/item-card.tsx"],
       "requires": ["cn", "tone-badge"],
-      "example": "src/examples/item-card"
+      "example": "src/examples/item-card",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/item-card.vue",
+            "src/presentation/components/site/card-grid.vue",
+            "src/presentation/components/site/item-card.ts"
+          ]
+        }
+      }
     },
     "catalog-filter": {
       "description": "A text field and tag buttons that narrow the cards of an index page, with the state in the address.",
@@ -168,7 +199,15 @@
       "description": "Icon, eyebrow, title and text.",
       "files": ["src/presentation/components/site/feature-grid.tsx"],
       "requires": ["icon"],
-      "example": "src/examples/feature-grid"
+      "example": "src/examples/feature-grid",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/feature-grid.vue",
+            "src/presentation/components/site/feature-grid.ts"
+          ]
+        }
+      }
     },
     "stat-row": {
       "description": "Two to five numbers, each with a label and a note.",
@@ -243,7 +282,15 @@
         "src/domain/side-card.ts"
       ],
       "requires": ["catalog-filter"],
-      "example": "src/examples/side-card"
+      "example": "src/examples/side-card",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/side-card.vue",
+            "src/presentation/components/site/side-card.ts"
+          ]
+        }
+      }
     },
     "reference-table": {
       "description": "A table for a reference: names in code, a type, a default, allowed values and a text, in a scrollable region.",
@@ -309,13 +356,29 @@
       "description": "A note, a tip, an important point, a warning or a caution.",
       "files": ["src/presentation/components/site/callout.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/callout"
+      "example": "src/examples/callout",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/callout.vue",
+            "src/presentation/components/site/callout.ts"
+          ]
+        }
+      }
     },
     "breadcrumbs": {
       "description": "Breadcrumb trail for a page.",
       "files": ["src/presentation/components/site/breadcrumbs.tsx"],
       "requires": ["breadcrumb"],
-      "example": "src/examples/breadcrumbs"
+      "example": "src/examples/breadcrumbs",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/breadcrumbs.vue",
+            "src/presentation/components/site/breadcrumbs.ts"
+          ]
+        }
+      }
     },
     "mobile-menu": {
       "description": "Navigation dialog when the complete inline header does not fit, a native dialog and a few lines of script. The layout renders it, and the button in the site header opens it.",
@@ -346,7 +409,15 @@
       "description": "Brand, link columns and a legal bar.",
       "files": ["src/presentation/components/site/site-footer.tsx"],
       "requires": [],
-      "example": "src/examples/site-footer"
+      "example": "src/examples/site-footer",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/site-footer.vue",
+            "src/presentation/components/site/site-footer.ts"
+          ]
+        }
+      }
     }
   }
 }

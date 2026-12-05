@@ -75,6 +75,20 @@ describe("design rules, enforced", () => {
     expect(offenders.map(name)).toEqual([]);
   });
 
+  it("the status-color rule reads the `.vue` files of ToneBadge and Callout, which are the files that choose them", () => {
+    // If the rule skipped the Vue files, an offender in one would pass unseen. Both files hold status colors, so the rule
+    // must have both in its list and find the colors in them, and it must list no other Vue file with one.
+    const vueFiles = siteFiles.filter((file) => file.endsWith(".vue"));
+    const withStatus = vueFiles.filter((file) =>
+      /\b(text|bg|border)-(success|warn|danger|destructive)\b/.test(read(file)),
+    );
+    expect(withStatus.map((file) => file.split("/").pop())).toEqual([
+      "callout.vue",
+      "tone-badge.vue",
+    ]);
+    expect(vueFiles.length).toBeGreaterThanOrEqual(17);
+  });
+
   it("components take data through props: none imports the site loader or the content", () => {
     const components = siteFiles.filter((file) => file.includes("/components/"));
     const offenders = components.filter((file) =>

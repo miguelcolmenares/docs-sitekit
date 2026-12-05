@@ -186,6 +186,32 @@ describe("applyFlavor", () => {
     }
     expect(existsSync(join(site, "src/pages/flavor-batch-a.astro"))).toBe(true);
   });
+
+  it("takes the fixture of batch B too: breadcrumbs.tsx names the React primitive, and a page shows both", () => {
+    apply();
+    const written = callModule<string[]>(RECIPES, "applyRecipe", "vue-batch-b", repo, FIXTURES);
+    expect(written.sort()).toEqual([
+      "react-files-that-import-breadcrumb",
+      "site/src/pages/flavor-batch-b.astro",
+    ]);
+    expect(
+      readFileSync(join(site, "src/presentation/components/site/breadcrumbs.tsx"), "utf8"),
+    ).toMatch(/from "@\/presentation\/components\/ui\/breadcrumb\.tsx";/);
+    expect(existsSync(join(site, "src/pages/flavor-batch-b.astro"))).toBe(true);
+  });
+
+  it("puts every file of batch B in the site, the `ui` folder included", () => {
+    const { written } = apply();
+    for (const path of [
+      "src/presentation/components/ui/button.vue",
+      "src/presentation/components/ui/breadcrumb-list.vue",
+      "src/presentation/components/site/card-grid.vue",
+      "src/presentation/components/site/side-card.vue",
+    ]) {
+      expect(written).toContain(path);
+      expect(existsSync(join(site, path))).toBe(true);
+    }
+  });
 });
 
 describe("applyFlavor, the Svelte flavor", () => {
