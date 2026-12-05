@@ -177,6 +177,10 @@ check(
       "template/flavors/svelte/astro.config.ts",
       "template/flavors/svelte/src/presentation/components/site/tone-badge.svelte",
       "template/flavors/svelte/src/presentation/components/site/tone-badge.ts",
+      "template/flavors/svelte/src/presentation/components/site/command-box.svelte",
+      "template/flavors/svelte/src/presentation/components/site/source-to-html-tabs.svelte",
+      "template/flavors/svelte/src/presentation/command-box/copy.ts",
+      "template/flavors/svelte/src/presentation/source-to-html/tabs.ts",
     ]) {
       assert(packedPaths.includes(required), `missing ${required}`);
     }
@@ -1911,11 +1915,14 @@ check(
   },
 );
 
-console.log("5g/6 The Svelte flavor: ToneBadge in Svelte, in a site made by init");
+console.log(
+  "5g/6 The Svelte flavor: ToneBadge, CommandBox and SourceToHtmlTabs in Svelte, in a site made by init",
+);
 // The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
 // the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
-// that the folder in the package builds. The page of the fixture shows the Svelte badge and the React badge side by side,
-// and e2e/specs/flavor-svelte.spec.ts compares them. The site is `flavor-svelte`, served under /flavor-svelte/.
+// that the folder in the package builds. The page of the first fixture shows the Svelte badge and the React badge side by
+// side, and e2e/specs/flavor-svelte.spec.ts compares them. The page of the second shows each interactive island in Svelte
+// and in React, and e2e/specs/flavor-svelte-islands.spec.ts drives both. The site is `flavor-svelte`, served under /flavor-svelte/.
 const SVELTE_REPO = join(WORK, "flavor-svelte-repo");
 const SVELTE_SITE = join(SVELTE_REPO, "site");
 const svelteKit = (args) => run("node", [CLI, ...args], { cwd: SVELTE_REPO });
@@ -1952,6 +1959,7 @@ const svelteApplied = applyFlavor(
   join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
 );
 applyRecipe("svelte-tone-badge", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("svelte-islands", SVELTE_REPO, join(ROOT, "e2e", "flavors"));
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: SVELTE_SITE });
 check(
   "svelte flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
@@ -1972,6 +1980,7 @@ check(
       /"svelte": "\^5\./.test(manifest) && /"@astrojs\/svelte": "\^9\./.test(manifest),
       "no Svelte",
     );
+    assert(/"@lucide\/svelte": "\^1\./.test(manifest), "no icons for Svelte");
     assert(!/"vue"|@astrojs\/vue/.test(manifest), "the Svelte site has Vue");
     assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
     assert(!existsSync(join(SVELTE_SITE, ".npmrc")), "the site has an .npmrc");
@@ -2001,56 +2010,107 @@ runLoud("npm", ["run", "build"], {
   cwd: SVELTE_SITE,
   env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
 });
+check("svelte flavor: the site builds, passes check --dist, and has a page of each fixture", () => {
+  const page = join(SVELTE_SITE, "dist", "flavor-tone-badge", "index.html");
+  assert(existsSync(page), "no page for the fixture");
+  const html = readFileSync(page, "utf8");
+  assert(/data-flavor-list="svelte"/.test(html) && /data-flavor-list="react"/.test(html), "lists");
+  const islands = join(SVELTE_SITE, "dist", "flavor-islands", "index.html");
+  assert(existsSync(islands), "no page for the islands");
+  const islandsHtml = readFileSync(islands, "utf8");
+  assert(
+    /data-flavor-list="svelte-box"/.test(islandsHtml) &&
+      /data-flavor-list="react-box"/.test(islandsHtml),
+    "boxes",
+  );
+  assert(
+    /Safe to publish/.test(svelteKit(["check", "--dist", "site/dist"])),
+    "check --dist failed",
+  );
+});
+// The scripts that a page loads: the ones it names, and the ones those import. A chunk that holds Svelte is not a failure
+// unless a page reaches it, as with the Vue flavor. The runtime of Svelte names itself: it sets `globalThis.__svelte` and
+// its errors link to svelte.dev/e/.
+const SVELTE_DIST = join(SVELTE_SITE, "dist");
+const SVELTE_BASE = "/flavor-svelte/";
+const svelteHasSvelte = (file) => /__svelte|svelte\.dev\/e\//.test(readFileSync(file, "utf8"));
+const svelteScriptsFrom = (addresses) => {
+  const queue = addresses.map((address) => join(SVELTE_DIST, address.replace(SVELTE_BASE, "")));
+  const seen = new Set();
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+      queue.push(join(file, "..", next[1]));
+    }
+  }
+  return [...seen];
+};
+const svelteLoadedBy = (page) => {
+  const html = readFileSync(join(SVELTE_DIST, page), "utf8");
+  const addresses = [
+    ...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g),
+  ].map((match) => match[1]);
+  return { html, scripts: svelteScriptsFrom(addresses) };
+};
 check(
-  "svelte flavor: the site builds, passes check --dist, and has a page with both badges",
+  "svelte flavor: the badge is HTML from the server, and a page with no island loads no Svelte",
   () => {
-    const page = join(SVELTE_SITE, "dist", "flavor-tone-badge", "index.html");
-    assert(existsSync(page), "no page for the fixture");
-    const html = readFileSync(page, "utf8");
-    assert(
-      /data-flavor-list="svelte"/.test(html) && /data-flavor-list="react"/.test(html),
-      "lists",
-    );
-    assert(
-      /Safe to publish/.test(svelteKit(["check", "--dist", "site/dist"])),
-      "check --dist failed",
-    );
+    for (const page of ["flavor-tone-badge/index.html", "docs/getting-started/index.html"]) {
+      const { html, scripts } = svelteLoadedBy(page);
+      assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+      assert(
+        !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+        "the badge is an island",
+      );
+      const withSvelte = scripts.filter(svelteHasSvelte);
+      assert(withSvelte.length === 0, `${page} loads Svelte: ${withSvelte.join(", ")}`);
+    }
   },
 );
-check("svelte flavor: the badge is HTML from the server, and no page loads Svelte", () => {
-  const dist = join(SVELTE_SITE, "dist");
-  const base = "/flavor-svelte/";
-  // The runtime of Svelte names itself: it sets `globalThis.__svelte` and its errors link to svelte.dev/e/.
-  const hasSvelte = (file) => /__svelte|svelte\.dev\/e\//.test(readFileSync(file, "utf8"));
-  // The scripts that a page loads: the ones it names, and the ones those import. A chunk that holds Svelte is not a
-  // failure unless a page reaches it, as with the Vue flavor.
-  const loadedBy = (page) => {
-    const html = readFileSync(join(dist, page), "utf8");
-    const queue = [...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g)].map(
-      (match) => join(dist, match[1].replace(base, "")),
-    );
-    const seen = new Set();
-    while (queue.length > 0) {
-      const file = queue.pop();
-      if (seen.has(file) || !existsSync(file)) continue;
-      seen.add(file);
-      for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
-        queue.push(join(file, "..", next[1]));
-      }
+check(
+  "svelte flavor: the islands hydrate with Svelte, only on the pages that have one, and no page loads the icon set",
+  () => {
+    const islands = (html, name) =>
+      [...html.matchAll(/<astro-island[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`component-export="${name}"`));
+    const attribute = (tag, name) => new RegExp(` ${name}="([^"]+)"`).exec(tag)?.[1];
+    const page = svelteLoadedBy("flavor-islands/index.html");
+    const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+    // What an island costs a visitor who has nothing cached: its chunk, its renderer and what those import, gzipped.
+    const scriptsOf = (tag) =>
+      svelteScriptsFrom([attribute(tag, "component-url"), attribute(tag, "renderer-url")]);
+    const weigh = (tag) =>
+      scriptsOf(tag)
+        .map((file) => gzipSync(readFileSync(file)).length)
+        .reduce((total, size) => total + size, 0);
+    for (const name of ["CommandBox", "SourceToHtmlTabs"]) {
+      const [svelte, react] = [true, false].map((wanted) =>
+        islands(page.html, name).find((tag) => scriptsOf(tag).some(svelteHasSvelte) === wanted),
+      );
+      assert(svelte && react, `${name}: no island for each flavor`);
+      console.log(
+        `  ${name}, gzip with its runtime: Svelte ${kb(weigh(svelte))}, React ${kb(weigh(react))}`,
+      );
     }
-    return { html, scripts: [...seen] };
-  };
-  for (const page of ["flavor-tone-badge/index.html", "index.html"]) {
-    const { html, scripts } = loadedBy(page);
-    assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+    // The hero of the home page has a CommandBox, so the home page is the second page that loads Svelte.
+    const home = svelteLoadedBy("index.html");
+    assert(islands(home.html, "CommandBox").length > 0, "the home page has no CommandBox island");
     assert(
-      !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
-      "the badge is an island",
+      home.scripts.filter(svelteHasSvelte).length > 0,
+      "the home page loads no Svelte for its island",
     );
-    const withSvelte = scripts.filter(hasSvelte);
-    assert(withSvelte.length === 0, `${page} loads Svelte: ${withSvelte.join(", ")}`);
-  }
-});
+    // An island imports `Check` and `Copy` by name, so no script that a page loads carries another icon of the set.
+    for (const { scripts } of [page, home]) {
+      const withIcons = scripts.filter((file) =>
+        /ShieldCheck|shield-check|lucide-layers/.test(readFileSync(file, "utf8")),
+      );
+      assert(withIcons.length === 0, `a page loads an icon set: ${withIcons.join(", ")}`);
+    }
+  },
+);
 
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:

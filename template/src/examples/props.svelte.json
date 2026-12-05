@@ -30,5 +30,47 @@
         }
       ]
     }
+  ],
+  "source-to-html": [
+    {
+      "label": "Props of SourceToHtmlTabs",
+      "rows": [
+        {
+          "name": "labels",
+          "type": "readonly string[]",
+          "text": "The name of each sample, in the order of the panels. Two to four.",
+          "default": "required"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "text": "The start of the ids of the tabs and the panels. It must be the one that SourceToHtml was given.",
+          "default": "\"source-to-html\""
+        }
+      ]
+    }
+  ],
+  "command-box": [
+    {
+      "label": "Props of CommandBox",
+      "rows": [
+        {
+          "name": "command",
+          "type": "string",
+          "text": "The command, shown and copied as it is.",
+          "default": "required"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "text": "The accessible name of the copy button. Without it the name is \"Copy command: \" and the command."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the box."
+        }
+      ]
+    }
   ]
 }

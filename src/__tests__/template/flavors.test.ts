@@ -21,7 +21,7 @@ const FLAVORS = {
     extension: ".svelte",
     importLine: 'import svelte from "@astrojs/svelte";\n',
     call: "svelte()",
-    packages: ["@astrojs/svelte", "svelte"],
+    packages: ["@astrojs/svelte", "@lucide/svelte", "svelte"],
   },
 } as const;
 type FlavorName = keyof typeof FLAVORS;
@@ -58,7 +58,6 @@ const REACT_ONLY: Record<FlavorName, string[]> = {
     "button",
     "callout",
     "card",
-    "command-box",
     "command-table",
     "feature-grid",
     "flow-diagram",
@@ -71,7 +70,6 @@ const REACT_ONLY: Record<FlavorName, string[]> = {
     "sheet",
     "side-card",
     "site-footer",
-    "source-to-html",
     "stat-row",
     "tabs",
     "tooltip",
@@ -480,6 +478,151 @@ describe("the interactive islands in Vue: CommandBox and SourceToHtmlTabs", () =
   it("choose no status color: only ToneBadge and Callout do", () => {
     for (const vue of [vueBox, vueTabs])
       expect(vue).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
+  });
+});
+
+describe("the interactive islands in Svelte: CommandBox and SourceToHtmlTabs", () => {
+  const SVELTE_SITE = siteOf("svelte");
+  const site = (name: string) => read(join(SRC, "presentation", "components", "site", name));
+  const reactBox = site("command-box.tsx");
+  const reactTabs = site("source-to-html-tabs.tsx");
+  const box = read(join(SVELTE_SITE, "command-box.svelte"));
+  const tabs = read(join(SVELTE_SITE, "source-to-html-tabs.svelte"));
+  const rules = (...path: string[]) => read(join(srcOf("svelte"), "presentation", ...path));
+
+  it("has the class lists of the React CommandBox, character for character", () => {
+    const lists = classListsOf(reactBox);
+    expect(lists.length).toBe(7); // the box, the dollar sign, the command, the button, the two icons and the live region
+    for (const list of lists)
+      expect({ list, inSvelte: box.includes(list) }).toEqual({ list, inSvelte: true });
+  });
+
+  it("has the class lists of the React SourceToHtmlTabs, character for character", () => {
+    const lists = classListsOf(reactTabs).filter((text) => text.includes(" "));
+    expect(lists.length).toBe(9); // the bar, the group, the sample button and its two states, the tablist, the tab and its two states
+    for (const list of lists)
+      expect({ list, inSvelte: tabs.includes(list) }).toEqual({ list, inSvelte: true });
+  });
+
+  it("keeps the attributes of CommandBox that the browser and assistive technology read", () => {
+    for (const attribute of [
+      'tabindex="0"',
+      'aria-live="polite"',
+      'aria-hidden="true"',
+      'type="button"',
+      "aria-label={copyLabel(command, label)}",
+      "onclick={copy}",
+    ]) {
+      expect({ attribute, inSvelte: box.includes(attribute) }).toEqual({
+        attribute,
+        inSvelte: true,
+      });
+    }
+    expect(box).toMatch(/cn\(\s*"flex w-full[^"]*",\s*className,?\s*\)/);
+  });
+
+  it("imports only the two icons that CommandBox draws, by name, so the island does not carry the set", () => {
+    const imports = [...box.matchAll(/import\s+(.+?)\s+from\s+"@lucide\/svelte"/g)].map(
+      (match) => match[1],
+    );
+    expect(imports).toEqual(["{ Check, Copy }"]);
+  });
+
+  it("clears the timer of Copied when a copy starts again and when the component is removed", () => {
+    expect(box).toMatch(/\$effect\(\(\) => \(\) => clearTimeout\(timer\)\);/);
+    expect(box).toMatch(
+      /clearTimeout\(timer\);\s*timer = setTimeout\(\(\) => \(copied = false\), COPIED_MS\);/,
+    );
+  });
+
+  it("draws no space between the icon and the live region: Svelte keeps one as a text node, React has none", () => {
+    expect(box).toMatch(/\{\/if\}<span class="sr-only" aria-live="polite">/);
+  });
+
+  it("keeps the roles and the states of the tabs that the React file has", () => {
+    for (const attribute of [
+      'role="group"',
+      'aria-label="Sample"',
+      'role="tablist"',
+      'aria-label="View"',
+      'role="tab"',
+      "aria-pressed={",
+      "aria-selected={",
+      "aria-controls={",
+      "data-st-bar",
+      '"[data-source-to-html]"',
+    ]) {
+      expect({ attribute, inSvelte: tabs.includes(attribute) }).toEqual({
+        attribute,
+        inSvelte: true,
+      });
+      const inReact = reactTabs.includes(attribute.replace(/=\{$/, "").replace(/="?$/, ""));
+      expect({ attribute, inReact }).toEqual({ attribute, inReact: true });
+    }
+    expect(rules("source-to-html", "tabs.ts")).toContain('"[data-st-panel]"');
+    expect(reactTabs).toContain('"[data-st-panel]"');
+    expect(tabs).toContain("id={`${scope}-tab-${item.id}`}");
+    expect(tabs).toContain("aria-controls={`${scope}-panel-${sample}-${item.id}`}");
+    expect(tabs).toMatch(/scope = "source-to-html"/);
+  });
+
+  it("is written for Svelte 5: runes, bound elements and event attributes, and none of the Svelte 4 syntax", () => {
+    for (const svelte of [box, tabs]) {
+      expect(svelte).toMatch(/<script lang="ts">/);
+      expect(svelte).toMatch(/\$props\(\)/);
+      expect(svelte).toMatch(/\$state/);
+      expect(svelte).toMatch(/\$effect/);
+      expect(svelte).not.toMatch(
+        /\bexport let\b|<slot\b|\$:\s|\$\$props|\$\$restProps|on:\w+=|createEventDispatcher|<style\b/,
+      );
+    }
+  });
+
+  it("are reached by `{ CommandBox }` and `{ SourceToHtmlTabs }` from a path with no extension, through a `.ts` each", () => {
+    expect(read(join(SVELTE_SITE, "command-box.ts"))).toMatch(
+      /export \{ default as CommandBox \} from "\.\/command-box\.svelte";/,
+    );
+    expect(read(join(SVELTE_SITE, "source-to-html-tabs.ts"))).toMatch(
+      /export \{ default as SourceToHtmlTabs \} from "\.\/source-to-html-tabs\.svelte";/,
+    );
+  });
+
+  it("declare their props as a typed `Props`, take `className` as the React CommandBox does, and have no snippet", () => {
+    for (const svelte of [box, tabs]) {
+      expect(svelte).toMatch(/interface Props \{/);
+      expect(svelte).toMatch(/\}: Props = \$props\(\);/);
+      expect(svelte).not.toMatch(/Snippet|\{@render/);
+    }
+    expect(box).toMatch(/\bclassName\?: string;/);
+    expect(box).toMatch(/\blabel\?: string;/);
+    expect(tabs).toMatch(/\blabels: readonly string\[\];/);
+  });
+
+  it("has the same two rule files as the Vue flavor: a flavor installs without the files of another", () => {
+    for (const path of [
+      ["command-box", "copy.ts"],
+      ["source-to-html", "tabs.ts"],
+    ] as const) {
+      expect(rules(...path)).toBe(read(join(srcOf("vue"), "presentation", ...path)));
+    }
+  });
+
+  it("are listed in the registry with the helpers they import", () => {
+    expect(registry.components["command-box"]!.flavors!.svelte!.files).toEqual([
+      "src/presentation/components/site/command-box.svelte",
+      "src/presentation/components/site/command-box.ts",
+      "src/presentation/command-box/copy.ts",
+    ]);
+    expect(registry.components["source-to-html"]!.flavors!.svelte!.files).toEqual([
+      "src/presentation/components/site/source-to-html-tabs.svelte",
+      "src/presentation/components/site/source-to-html-tabs.ts",
+      "src/presentation/source-to-html/tabs.ts",
+    ]);
+  });
+
+  it("choose no status color: only ToneBadge and Callout do", () => {
+    for (const svelte of [box, tabs])
+      expect(svelte).not.toMatch(/\b(text|bg|border)-(success|warn|danger|destructive)\b/);
   });
 });
 

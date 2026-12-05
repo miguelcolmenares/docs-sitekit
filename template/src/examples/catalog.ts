@@ -250,6 +250,7 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/source-to-html-tabs.tsx`, "SourceToHtmlTabs"),
     ],
     vue: [props(`${VUE_SITE}/source-to-html-tabs.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/source-to-html-tabs.svelte`, "Props")],
     variants: [],
   },
   {
@@ -337,6 +338,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "CommandBox",
     tables: [props(`${SITE}/command-box.tsx`, "CommandBox")],
     vue: [props(`${VUE_SITE}/command-box.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/command-box.svelte`, "Props")],
     variants: [
       {
         id: "label",

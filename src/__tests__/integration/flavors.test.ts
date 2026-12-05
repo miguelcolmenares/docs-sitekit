@@ -36,20 +36,24 @@ const tree = (folder: string, prefix = ""): string[] =>
       return entry.isDirectory() ? tree(folder, path) : [path];
     })
     .sort();
-/** What the flavor should put in a site, read from the registry and from `flavor.json`, which the code under test does not read. */
+/** What a flavor should put in a site, read from the registry and from `flavor.json`, which the code under test does not read. */
 const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, "registry.json"), "utf8")) as {
-  components: Record<string, { flavors?: { vue?: { files: string[] } } }>;
+  components: Record<string, { flavors?: Record<string, { files: string[] }> }>;
 };
-const listed = Object.values(registry.components)
-  .flatMap((entry) => entry.flavors?.vue?.files ?? [])
-  .sort();
-const flavorPackages = Object.keys(
-  (
-    JSON.parse(readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", "flavor.json"), "utf8")) as {
-      dependencies: Record<string, string>;
-    }
-  ).dependencies,
-);
+const listedFor = (flavor: string) =>
+  Object.values(registry.components)
+    .flatMap((entry) => entry.flavors?.[flavor]?.files ?? [])
+    .sort();
+const packagesOf = (flavor: string) =>
+  Object.keys(
+    (
+      JSON.parse(readFileSync(join(TEMPLATE_ROOT, "flavors", flavor, "flavor.json"), "utf8")) as {
+        dependencies: Record<string, string>;
+      }
+    ).dependencies,
+  );
+const listed = listedFor("vue");
+const flavorPackages = packagesOf("vue");
 const manifest = () =>
   JSON.parse(readFileSync(join(site, "package.json"), "utf8")) as {
     dependencies: Record<string, string>;
@@ -194,32 +198,34 @@ describe("applyFlavor, the Svelte flavor", () => {
       TEMPLATE_ROOT,
     );
 
-  it("copies the files of the flavor over the site: a config, the component and the `.ts` that names it", () => {
+  it("copies the files of the flavor over the site: a config, and every file that the registry lists for it", () => {
     const before = tree(site);
     const { written } = apply();
-    expect(written).toEqual([
-      "astro.config.ts",
-      "src/presentation/components/site/tone-badge.svelte",
-      "src/presentation/components/site/tone-badge.ts",
-    ]);
-    expect(tree(site).filter((path) => !before.includes(path))).toEqual([
-      "src/presentation/components/site/tone-badge.svelte",
-      "src/presentation/components/site/tone-badge.ts",
-    ]);
+    const svelte = listedFor("svelte");
+    expect([...written].sort()).toEqual(["astro.config.ts", ...svelte].sort());
+    expect(svelte).toContain("src/presentation/components/site/tone-badge.svelte");
+    expect(svelte).toContain("src/presentation/components/site/command-box.svelte");
+    expect(svelte).toContain("src/presentation/components/site/source-to-html-tabs.svelte");
+    expect(tree(site).filter((path) => !before.includes(path))).toEqual(svelte);
     expect(readFileSync(join(site, "astro.config.ts"), "utf8")).toMatch(
       /integrations: \[react\(\), svelte\(\), sitemap\(\), reportFindings\(\)\]/,
     );
   });
 
-  it("adds the two packages of the flavor to the dependencies, in order, and keeps every other one", () => {
+  it("adds the packages of the flavor to the dependencies, in order, and keeps every other one", () => {
     const before = manifest().dependencies;
-    expect(apply().dependencies).toEqual(["svelte", "@astrojs/svelte"]);
+    const packages = packagesOf("svelte");
+    expect(apply().dependencies).toEqual(packages);
+    expect(packages).toEqual(
+      expect.arrayContaining(["svelte", "@astrojs/svelte", "@lucide/svelte"]),
+    );
     const after = manifest().dependencies;
     expect(Object.keys(after)).toEqual(Object.keys(after).sort());
     expect(after["svelte"]).toMatch(/^\^5\./);
     expect(after["@astrojs/svelte"]).toMatch(/^\^9\./);
+    expect(after["@lucide/svelte"]).toMatch(/^\^1\./);
     for (const [name, range] of Object.entries(before)) expect(after[name]).toBe(range);
-    expect(Object.keys(after).length).toBe(Object.keys(before).length + 2);
+    expect(Object.keys(after).length).toBe(Object.keys(before).length + packages.length);
     expect(Object.keys(after)).not.toContain("vue");
   });
 

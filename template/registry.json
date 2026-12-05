@@ -124,6 +124,13 @@
             "src/presentation/components/site/command-box.ts",
             "src/presentation/command-box/copy.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-box.svelte",
+            "src/presentation/components/site/command-box.ts",
+            "src/presentation/command-box/copy.ts"
+          ]
         }
       }
     },
@@ -177,6 +184,13 @@
         "vue": {
           "files": [
             "src/presentation/components/site/source-to-html-tabs.vue",
+            "src/presentation/components/site/source-to-html-tabs.ts",
+            "src/presentation/source-to-html/tabs.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/source-to-html-tabs.svelte",
             "src/presentation/components/site/source-to-html-tabs.ts",
             "src/presentation/source-to-html/tabs.ts"
           ]
