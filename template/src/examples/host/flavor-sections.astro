@@ -26,7 +26,7 @@ const site = loadSite();
 
 // The source files of the flavors, as text. Only the text is read, so no framework is needed to build the page.
 // A new flavor adds its extension to this pattern and a line to `FLAVORS`.
-const sources = import.meta.glob<string>("../../../flavors/*/src/**/*.vue", {
+const sources = import.meta.glob<string>("../../../flavors/*/src/**/*.{vue,svelte}", {
   query: "?raw",
   import: "default",
   eager: true,

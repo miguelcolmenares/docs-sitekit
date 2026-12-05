@@ -1625,31 +1625,60 @@ check("the site of the project has a page for each component that has an example
     assert(html.includes(`npx docs-sitekit add ${name}`), `${name} has no add command`);
   }
 });
-check(
-  "the site of the project is React only: no Vue in its manifest, its config or its build, and its pages show the Vue source",
-  () => {
-    const template = join(ROOT, "template");
-    const manifest = readFileSync(join(template, "package.json"), "utf8");
-    assert(
-      !/"vue"|@astrojs\/vue|@lucide\/vue/.test(manifest),
-      "the manifest of the template names Vue",
-    );
-    assert(
-      !/@astrojs\/vue|vue\(\)/.test(readFileSync(join(template, "astro.config.ts"), "utf8")),
-      "the Astro config of the template has the Vue integration",
-    );
-    const built = listFiles(join(OWN, "_astro")).filter((file) => /vue/i.test(basename(file)));
-    assert(built.length === 0, `Vue files in the build: ${built.join(", ")}`);
-    const scripts = listFiles(OWN).filter((file) => file.endsWith(".js"));
-    const withVue = scripts.filter((file) =>
-      /createVNode|@vue\/|__VUE_/.test(readFileSync(file, "utf8")),
-    );
-    assert(withVue.length === 0, `a script carries the Vue runtime: ${withVue.join(", ")}`);
-    const page = readFileSync(join(OWN, "components", "tone-badge", "index.html"), "utf8");
-    assert(page.includes('id="vue"') && page.includes("<details"), "the page shows no Vue section");
-    assert(!/<script[^>]+src="[^"]*vue/i.test(page), "the page loads a script named after Vue");
+// The kit's own site renders only React and shows the other flavors as source (decided in #141 and kept for Svelte in
+// #151), so nothing of Vue or Svelte may be in its manifest, its config, its build or the scripts of its pages.
+for (const { name, label, packages, integration, runtime } of [
+  {
+    name: "vue",
+    label: "Vue",
+    packages: /"vue"|@astrojs\/vue|@lucide\/vue/,
+    integration: /@astrojs\/vue|vue\(\)/,
+    runtime: /createVNode|@vue\/|__VUE_/,
   },
-);
+  {
+    name: "svelte",
+    label: "Svelte",
+    packages: /"svelte"|@astrojs\/svelte|@lucide\/svelte/,
+    integration: /@astrojs\/svelte|svelte\(\)/,
+    runtime: /svelte\/internal|\$\$_?(?:props|slots)|__svelte|@sveltejs\//,
+  },
+]) {
+  check(
+    `the site of the project is React only: no ${label} in its manifest, its config or its build, and its pages show the ${label} source`,
+    () => {
+      const template = join(ROOT, "template");
+      const manifest = readFileSync(join(template, "package.json"), "utf8");
+      assert(!packages.test(manifest), `the manifest of the template names ${label}`);
+      assert(
+        !integration.test(readFileSync(join(template, "astro.config.ts"), "utf8")),
+        `the Astro config of the template has the ${label} integration`,
+      );
+      const built = listFiles(join(OWN, "_astro")).filter((file) =>
+        new RegExp(name, "i").test(basename(file)),
+      );
+      assert(built.length === 0, `${label} files in the build: ${built.join(", ")}`);
+      const own = listFiles(OWN);
+      const sources = own.filter((file) => file.endsWith(`.${name}`));
+      assert(sources.length === 0, `${label} files in the build: ${sources.join(", ")}`);
+      const withRuntime = own
+        .filter((file) => file.endsWith(".js"))
+        .filter((file) => runtime.test(readFileSync(file, "utf8")));
+      assert(
+        withRuntime.length === 0,
+        `a script carries the ${label} runtime: ${withRuntime.join(", ")}`,
+      );
+      const page = readFileSync(join(OWN, "components", "tone-badge", "index.html"), "utf8");
+      assert(
+        page.includes(`id="${name}"`) && page.includes("<details"),
+        `the page shows no ${label} section`,
+      );
+      assert(
+        !new RegExp(`<script[^>]+src="[^"]*${name}`, "i").test(page),
+        `the page loads a script named after ${label}`,
+      );
+    },
+  );
+}
 check("the site of the project makes no request to another host from a component page", () => {
   const html = readFileSync(join(OWN, "components", "stat-row", "index.html"), "utf8");
   const hosts = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((match) => match[1]);

@@ -16,7 +16,10 @@ export interface Flavor {
 }
 
 /** Every flavor of the components, in the order of the pages. */
-export const FLAVORS: readonly Flavor[] = [{ name: "vue", label: "Vue", extensions: [".vue"] }];
+export const FLAVORS: readonly Flavor[] = [
+  { name: "vue", label: "Vue", extensions: [".vue"] },
+  { name: "svelte", label: "Svelte", extensions: [".svelte"] },
+];
 
 /** The part of a registry entry that a page reads. */
 export interface FlavorEntry {

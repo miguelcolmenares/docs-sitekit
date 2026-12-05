@@ -21,9 +21,10 @@ const registry = JSON.parse(readFileSync(join(TEMPLATE, "registry.json"), "utf8"
     { files: string[]; requires: string[]; flavors?: Record<string, { files: string[] }> }
   >;
 };
-const vueProps = JSON.parse(
-  readFileSync(join(TEMPLATE, "src", "examples", "props.vue.json"), "utf8"),
-) as Record<string, { label: string; rows: unknown[] }[]>;
+const flavorProps = (name: string) =>
+  JSON.parse(
+    readFileSync(join(TEMPLATE, "src", "examples", `props.${name}.json`), "utf8"),
+  ) as Record<string, { label: string; rows: unknown[] }[]>;
 
 test.use({ baseURL: OWN });
 test.beforeEach(({ page }) => answerGoogleTags(page));
@@ -80,7 +81,7 @@ for (const spec of PAGES) {
       // One table of props per table of the catalog, with the rows the generated file has.
       const tables = props[spec.name]!;
       for (const table of tables) {
-        // Exact: the Vue table of the same component has the label "<label> in Vue".
+        // Exact: the Vue and Svelte tables of the same component have the label "<label> in Vue" and "<label> in Svelte".
         const region = page.getByRole("region", { name: table.label, exact: true });
         await expect(region.locator("tbody tr")).toHaveCount(table.rows.length);
       }
@@ -514,126 +515,154 @@ test.describe("the footer of the kit's own site", () => {
   });
 });
 
-// The Vue version of a component is shown as text: its files, its props and its source. This site renders only React,
-// so nothing of Vue may reach the page.
-const WRITTEN_IN_VUE = PAGES.filter((spec) => registry.components[spec.name]!.flavors?.vue);
+// The Vue and Svelte versions of a component are shown as text: its files, its props and its source. This site renders
+// only React, so nothing of either framework may reach the page.
 const ASTRO_ONLY = PAGES.filter(
   (spec) => !registry.components[spec.name]!.files.some((file) => file.endsWith(".tsx")),
 );
-const vueSources = (name: string) =>
-  registry.components[name]!.flavors!.vue!.files.filter((file) => file.endsWith(".vue"));
-const vueText = (file: string) =>
-  readFileSync(join(TEMPLATE, "flavors", "vue", file), "utf8").replace(/\n$/, "");
+const FLAVOR_PAGES = [
+  { name: "vue", label: "Vue", extension: ".vue", runtime: "vue" },
+  { name: "svelte", label: "Svelte", extension: ".svelte", runtime: "svelte" },
+] as const;
 
-test.describe("the Vue section of a component page", () => {
-  test("covers every page: written in Vue, or an Astro file that a Vue site has too", () => {
-    expect(WRITTEN_IN_VUE.length + ASTRO_ONLY.length).toBe(PAGES.length);
-    expect(WRITTEN_IN_VUE.length).toBeGreaterThan(10);
-  });
+for (const flavor of FLAVOR_PAGES) {
+  const written = PAGES.filter((spec) => registry.components[spec.name]!.flavors?.[flavor.name]);
+  const tables = flavorProps(flavor.name);
+  const sourcesOf = (name: string) =>
+    registry.components[name]!.flavors![flavor.name]!.files.filter((file) =>
+      file.endsWith(flavor.extension),
+    );
+  const textOf = (file: string) =>
+    readFileSync(join(TEMPLATE, "flavors", flavor.name, file), "utf8").replace(/\n$/, "");
+  const section = `section[aria-labelledby=${flavor.name}]`;
+  const nameRule = new RegExp(flavor.runtime, "i");
 
-  for (const spec of WRITTEN_IN_VUE) {
-    test.describe(spec.title, () => {
-      test("lists the Vue files, the tables of props and slots, and one closed disclosure per source", async ({
+  test.describe(`the ${flavor.label} section of a component page`, () => {
+    test("covers every page: written in the flavor, or an Astro file that a site of it has too", () => {
+      expect(written.length + ASTRO_ONLY.length).toBe(PAGES.length);
+      expect(written.length).toBeGreaterThan(10);
+    });
+
+    for (const spec of written) {
+      test.describe(spec.title, () => {
+        test("lists the files, the tables of props, and one closed disclosure per source", async ({
+          page,
+        }) => {
+          await page.goto(url(spec.name));
+          await expect(page.locator(`h2#${flavor.name}`)).toHaveText(`In ${flavor.label}`);
+          const files = registry.components[spec.name]!.flavors![flavor.name]!.files;
+          await expect(page.locator(`${section} ul code`)).toHaveText(files);
+          for (const table of tables[spec.name]!) {
+            const region = page.getByRole("region", {
+              name: `${table.label} in ${flavor.label}`,
+              exact: true,
+            });
+            await expect(region.locator("tbody tr")).toHaveCount(table.rows.length);
+          }
+          const details = page.locator(`${section} details`);
+          await expect(details).toHaveCount(sourcesOf(spec.name).length);
+          for (const item of await details.all())
+            await expect(item).not.toHaveAttribute("open", "");
+          // The page links to the section from the table of contents.
+          await expect(page.locator(`a[href="#${flavor.name}"]`).first()).toBeAttached();
+        });
+
+        test(`shows the text of the ${flavor.extension} file when a disclosure is open`, async ({
+          page,
+        }) => {
+          await page.goto(url(spec.name));
+          const details = page.locator(`${section} details`);
+          const sources = sourcesOf(spec.name);
+          for (let at = 0; at < sources.length; at += 1) {
+            await details.nth(at).locator("summary").click();
+            const code = details.nth(at).locator("code").last();
+            expect(await code.evaluate((node) => node.textContent)).toBe(textOf(sources[at]!));
+          }
+        });
+
+        test(`loads no ${flavor.label}: no script and no request names it`, async ({ page }) => {
+          const requests: string[] = [];
+          page.on("request", (request) => requests.push(request.url()));
+          await page.goto(url(spec.name));
+          await page.waitForLoadState("networkidle");
+          expect(requests.filter((request) => nameRule.test(request))).toEqual([]);
+          const html = await page.content();
+          expect(html).not.toMatch(new RegExp(`<script[^>]+src="[^"]*${flavor.runtime}`, "i"));
+          expect(html).not.toContain(`@astrojs/${flavor.name}`);
+        });
+
+        for (const width of [320, 1280]) {
+          test(`does not scroll sideways at ${width}px with every disclosure open`, async ({
+            page,
+          }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto(url(spec.name));
+            for (const summary of await page.locator(`${section} summary`).all())
+              await summary.click();
+            expect(await overflow(page)).toBeLessThanOrEqual(0);
+          });
+        }
+
+        for (const theme of ["dark", "light"] as const) {
+          test(`reaches WCAG AA in the ${theme} theme at 320px with every disclosure open`, async ({
+            page,
+          }) => {
+            await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+            await page.setViewportSize({ width: 320, height: 900 });
+            await page.goto(url(spec.name));
+            for (const summary of await page.locator(`${section} summary`).all())
+              await summary.click();
+            await settle(page);
+            expect((await measureContrast(page)).offenders).toEqual([]);
+          });
+        }
+      });
+    }
+
+    test("reads without JavaScript: the section is there and a disclosure opens with no script", async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ javaScriptEnabled: false });
+      const page = await context.newPage();
+      await page.goto(`${OWN}${url("tone-badge")}`);
+      await expect(page.locator(`h2#${flavor.name}`)).toBeVisible();
+      const summary = page.locator(`${section} summary`).first();
+      await expect(summary).toBeVisible();
+      await expect(page.locator(`${section} details code`).last()).toBeHidden();
+      await summary.click();
+      await expect(page.locator(`${section} details code`).last()).toBeVisible();
+      await context.close();
+    });
+
+    test("keeps a disclosure at 44 px high on a phone, with the pointer of the buttons", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 900 });
+      await page.goto(url("tone-badge"));
+      const summary = page.locator(`${section} summary`).first();
+      expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await summary.evaluate((node) => getComputedStyle(node).cursor)).toBe("pointer");
+    });
+
+    for (const spec of ASTRO_ONLY) {
+      test(`${spec.title} says that it is an Astro file that a ${flavor.label} site has too, and shows no source`, async ({
         page,
       }) => {
         await page.goto(url(spec.name));
-        await expect(page.locator("h2#vue")).toHaveText("In Vue");
-        const files = registry.components[spec.name]!.flavors!.vue!.files;
-        await expect(page.locator("section[aria-labelledby=vue] ul code")).toHaveText(files);
-        for (const table of vueProps[spec.name]!) {
-          const region = page.getByRole("region", { name: `${table.label} in Vue`, exact: true });
-          await expect(region.locator("tbody tr")).toHaveCount(table.rows.length);
-        }
-        const details = page.locator("section[aria-labelledby=vue] details");
-        await expect(details).toHaveCount(vueSources(spec.name).length);
-        for (const item of await details.all()) await expect(item).not.toHaveAttribute("open", "");
-        // The page links to the section from the table of contents.
-        await expect(page.locator('a[href="#vue"]').first()).toBeAttached();
+        await expect(page.locator(`h2#${flavor.name}`)).toHaveText(`In ${flavor.label}`);
+        await expect(page.locator(section)).toContainText("Astro file");
+        await expect(page.locator(`${section} details`)).toHaveCount(0);
       });
-
-      test("shows the text of the .vue file when a disclosure is open", async ({ page }) => {
-        await page.goto(url(spec.name));
-        const details = page.locator("section[aria-labelledby=vue] details");
-        const sources = vueSources(spec.name);
-        for (let at = 0; at < sources.length; at += 1) {
-          await details.nth(at).locator("summary").click();
-          const code = details.nth(at).locator("code").last();
-          expect(await code.evaluate((node) => node.textContent)).toBe(vueText(sources[at]!));
-        }
-      });
-
-      test("loads no Vue: no script and no request names it", async ({ page }) => {
-        const requests: string[] = [];
-        page.on("request", (request) => requests.push(request.url()));
-        await page.goto(url(spec.name));
-        await page.waitForLoadState("networkidle");
-        expect(requests.filter((request) => /vue/i.test(request))).toEqual([]);
-        const html = await page.content();
-        expect(html).not.toMatch(/<script[^>]+src="[^"]*vue/i);
-        expect(html).not.toContain("@astrojs/vue");
-      });
-
-      for (const width of [320, 1280]) {
-        test(`does not scroll sideways at ${width}px with every disclosure open`, async ({
-          page,
-        }) => {
-          await page.setViewportSize({ width, height: 900 });
-          await page.goto(url(spec.name));
-          for (const summary of await page.locator("section[aria-labelledby=vue] summary").all())
-            await summary.click();
-          expect(await overflow(page)).toBeLessThanOrEqual(0);
-        });
-      }
-
-      for (const theme of ["dark", "light"] as const) {
-        test(`reaches WCAG AA in the ${theme} theme at 320px with every disclosure open`, async ({
-          page,
-        }) => {
-          await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-          await page.setViewportSize({ width: 320, height: 900 });
-          await page.goto(url(spec.name));
-          for (const summary of await page.locator("section[aria-labelledby=vue] summary").all())
-            await summary.click();
-          await settle(page);
-          expect((await measureContrast(page)).offenders).toEqual([]);
-        });
-      }
-    });
-  }
-
-  test("reads without JavaScript: the section is there and a disclosure opens with no script", async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    await page.goto(`${OWN}${url("tone-badge")}`);
-    await expect(page.locator("h2#vue")).toBeVisible();
-    const summary = page.locator("section[aria-labelledby=vue] summary").first();
-    await expect(summary).toBeVisible();
-    await expect(page.locator("section[aria-labelledby=vue] details code").last()).toBeHidden();
-    await summary.click();
-    await expect(page.locator("section[aria-labelledby=vue] details code").last()).toBeVisible();
-    await context.close();
+    }
   });
+}
 
-  test("keeps a disclosure at 44 px high on a phone, with the pointer of the buttons", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 320, height: 900 });
-    await page.goto(url("tone-badge"));
-    const summary = page.locator("section[aria-labelledby=vue] summary").first();
-    expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    expect(await summary.evaluate((node) => getComputedStyle(node).cursor)).toBe("pointer");
-  });
-
-  for (const spec of ASTRO_ONLY) {
-    test(`${spec.title} says that it is an Astro file that a Vue site has too, and shows no source`, async ({
-      page,
-    }) => {
-      await page.goto(url(spec.name));
-      await expect(page.locator("h2#vue")).toHaveText("In Vue");
-      await expect(page.locator("section[aria-labelledby=vue]")).toContainText("Astro file");
-      await expect(page.locator("section[aria-labelledby=vue] details")).toHaveCount(0);
-    });
-  }
+test("a page shows the sections in the order of the flavors, Vue and then Svelte, after the variants", async ({
+  page,
+}) => {
+  await page.goto(url("tone-badge"));
+  const ids = await page.locator("main h2").evaluateAll((nodes) => nodes.map((node) => node.id));
+  expect(ids.indexOf("vue")).toBeGreaterThan(-1);
+  expect(ids.indexOf("svelte")).toBe(ids.indexOf("vue") + 1);
+  expect(ids.indexOf("vue")).toBeGreaterThan(ids.indexOf("variants"));
 });
