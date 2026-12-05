@@ -1,4 +1,35 @@
 {
+  "button": [
+    {
+      "label": "Props of Button",
+      "rows": [
+        {
+          "name": "variant",
+          "type": "string",
+          "text": "The look of the button.",
+          "allowed": "\"default\", \"destructive\", \"ghost\", \"link\", \"outline\", \"secondary\"",
+          "default": "\"default\""
+        },
+        {
+          "name": "size",
+          "type": "string",
+          "text": "The size of the button. The icon sizes are squares for a button that holds only an icon.",
+          "allowed": "\"default\", \"icon\", \"icon-lg\", \"icon-sm\", \"icon-xs\", \"lg\", \"sm\", \"xs\"",
+          "default": "\"default\""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the button."
+        },
+        {
+          "name": "default",
+          "type": "slot",
+          "text": "The content of the button: text, an icon, or both."
+        }
+      ]
+    }
+  ],
   "tone-badge": [
     {
       "label": "Props of ToneBadge",
@@ -121,6 +152,182 @@
       ]
     }
   ],
+  "site-footer": [
+    {
+      "label": "Props of SiteFooter",
+      "rows": [
+        {
+          "name": "name",
+          "type": "string",
+          "text": "The name of the site, in the brand and in the legal line.",
+          "default": "required"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "text": "One sentence under the brand."
+        },
+        {
+          "name": "command",
+          "type": "string",
+          "text": "A command shown under the description."
+        },
+        {
+          "name": "columns",
+          "type": "readonly FooterColumn[]",
+          "text": "The link columns, one grid track each.",
+          "default": "required"
+        },
+        {
+          "name": "brands",
+          "type": "Record<string, BrandGlyph>",
+          "text": "The custom logos of the site, by icon value (brand:custom/<name>). The page passes them in."
+        },
+        {
+          "name": "license",
+          "type": "string",
+          "text": "The license, after the name in the legal line."
+        },
+        {
+          "name": "version",
+          "type": "{ label: string; href?: string; }",
+          "text": "Shown after the license, linked when href is given."
+        },
+        {
+          "name": "credit",
+          "type": "{ prefix: string; label: string; href: string; }",
+          "text": "A credit at the right of the legal line."
+        }
+      ]
+    },
+    {
+      "label": "Fields of FooterColumn",
+      "rows": [
+        {
+          "name": "title",
+          "type": "string",
+          "text": "The heading of the column, and the name of its navigation.",
+          "default": "required"
+        },
+        {
+          "name": "links",
+          "type": "readonly { label: string; href: string; external?: boolean; icon?: string; }[]",
+          "text": "The links. icon is a lucide name, brand:<slug> or brand:custom/<name>, drawn before the label, and external opens the link in a new tab.",
+          "default": "required"
+        }
+      ]
+    }
+  ],
+  "item-card": [
+    {
+      "label": "Props of ItemCard",
+      "rows": [
+        {
+          "name": "href",
+          "type": "string",
+          "text": "Where the card leads. The whole card is the link.",
+          "default": "required"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "text": "The title, in mono type.",
+          "default": "required"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "text": "A sentence under the title. An empty text leaves the paragraph out.",
+          "default": "required"
+        },
+        {
+          "name": "badge",
+          "type": "string",
+          "text": "The text of a badge over the title."
+        },
+        {
+          "name": "tone",
+          "type": "Tone",
+          "text": "The tone of the badge.",
+          "allowed": "\"neutral\", \"brand\", \"success\", \"warn\"",
+          "default": "\"neutral\""
+        },
+        {
+          "name": "hint",
+          "type": "string",
+          "text": "A short text at the foot of the card, before the arrow."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the link."
+        }
+      ]
+    },
+    {
+      "label": "Props of CardGrid",
+      "rows": [
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the grid."
+        },
+        {
+          "name": "default",
+          "type": "slot",
+          "text": "The cards of the grid.",
+          "default": "required"
+        }
+      ]
+    }
+  ],
+  "feature-grid": [
+    {
+      "label": "Props of FeatureGrid",
+      "rows": [
+        {
+          "name": "features",
+          "type": "readonly FeatureItem[]",
+          "text": "The features, in the order shown.",
+          "default": "required"
+        },
+        {
+          "name": "brands",
+          "type": "Record<string, BrandGlyph>",
+          "text": "The custom logos of the site, for brand:custom/<name> icons."
+        }
+      ]
+    },
+    {
+      "label": "Fields of FeatureItem",
+      "rows": [
+        {
+          "name": "icon",
+          "type": "string",
+          "text": "A lucide name in kebab-case, or brand:<slug> for a logo.",
+          "default": "required"
+        },
+        {
+          "name": "eyebrow",
+          "type": "string",
+          "text": "A short line in mono type over the title.",
+          "default": "required"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "text": "The title of the feature.",
+          "default": "required"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "text": "One sentence.",
+          "default": "required"
+        }
+      ]
+    }
+  ],
   "stat-row": [
     {
       "label": "Props of StatRow",
@@ -211,6 +418,104 @@
           "name": "command",
           "type": "string",
           "text": "A command, in a mono pill under the step."
+        }
+      ]
+    }
+  ],
+  "callout": [
+    {
+      "label": "Props of Callout",
+      "rows": [
+        {
+          "name": "kind",
+          "type": "string",
+          "text": "Which of the five: note, tip, important, warning or caution. It sets the icon, the label and the tone.",
+          "allowed": "\"note\", \"caution\", \"important\", \"tip\", \"warning\"",
+          "default": "\"note\""
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "text": "A title that replaces the name of the kind."
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the callout."
+        },
+        {
+          "name": "default",
+          "type": "slot",
+          "text": "The text of the callout.",
+          "default": "required"
+        }
+      ]
+    }
+  ],
+  "side-card": [
+    {
+      "label": "Props of SideCard",
+      "rows": [
+        {
+          "name": "rows",
+          "type": "readonly SideCardRow[]",
+          "text": "The metadata, one label and value for each line.",
+          "default": "required"
+        },
+        {
+          "name": "links",
+          "type": "readonly SideCardLink[]",
+          "text": "Links, under the rows."
+        },
+        {
+          "name": "tags",
+          "type": "readonly string[]",
+          "text": "Tags, under the links."
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "text": "The accessible name of the card.",
+          "default": "\"Details\""
+        },
+        {
+          "name": "className",
+          "type": "string",
+          "text": "Classes added to the card."
+        }
+      ]
+    },
+    {
+      "label": "Fields of SideCardRow",
+      "rows": [
+        {
+          "name": "label",
+          "type": "string",
+          "text": "The name of the row, in mono capitals.",
+          "default": "required"
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "text": "The value. A long one, such as a hash or an address, wraps.",
+          "default": "required"
+        }
+      ]
+    },
+    {
+      "label": "Fields of SideCardLink",
+      "rows": [
+        {
+          "name": "label",
+          "type": "string",
+          "text": "The text of the link.",
+          "default": "required"
+        },
+        {
+          "name": "href",
+          "type": "string",
+          "text": "Where it leads.",
+          "default": "required"
         }
       ]
     }
@@ -321,6 +626,19 @@
           "name": "className",
           "type": "string",
           "text": "Classes added to the box."
+        }
+      ]
+    }
+  ],
+  "breadcrumbs": [
+    {
+      "label": "Props of Breadcrumbs",
+      "rows": [
+        {
+          "name": "items",
+          "type": "readonly { label: string; href?: string; }[]",
+          "text": "The trail, from the home page to the current one. An item with no href is the current page.",
+          "default": "required"
         }
       ]
     }
