@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { applyFlavor } from "./flavors.mjs";
 import { applyRecipe } from "./recipes.mjs";
 
@@ -1674,11 +1675,14 @@ check(
     assert(previewPage.includes('sandbox="allow-scripts"'), "preview sandbox changed");
   },
 );
-console.log("5f/6 The Vue flavor: ToneBadge in Vue, in a site made by init");
+console.log(
+  "5f/6 The Vue flavor: ToneBadge, CommandBox and SourceToHtmlTabs in Vue, in a site made by init",
+);
 // The flavor is applied the way a recipe is: its files over the site's, its two packages added, then `npm install` writes
 // the lockfile. Nothing offers a flavor to a person yet (that is `init --framework`, a later task), so this is the test
-// that the folder in the package builds. The page of the fixture shows the Vue badge and the React badge side by side,
-// and e2e/specs/flavor-vue.spec.ts compares them. The site is `flavor-vue`, served under /flavor-vue/.
+// that the folder in the package builds. The page of the first fixture shows the Vue badge and the React badge side by
+// side, and e2e/specs/flavor-vue.spec.ts compares them. The page of the second shows each interactive island in Vue and
+// in React, and e2e/specs/flavor-vue-islands.spec.ts drives both. The site is `flavor-vue`, served under /flavor-vue/.
 const FLAVOR_REPO = join(WORK, "flavor-vue-repo");
 const FLAVOR_SITE = join(FLAVOR_REPO, "site");
 const flavorKit = (args) => run("node", [CLI, ...args], { cwd: FLAVOR_REPO });
@@ -1715,6 +1719,7 @@ const flavorApplied = applyFlavor(
   join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
 );
 applyRecipe("vue-tone-badge", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
+applyRecipe("vue-islands", FLAVOR_REPO, join(ROOT, "e2e", "flavors"));
 runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: FLAVOR_SITE });
 check(
   "flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
@@ -1732,6 +1737,7 @@ check(
     const manifest = readFileSync(join(FLAVOR_SITE, "package.json"), "utf8");
     const lock = readFileSync(join(FLAVOR_SITE, "package-lock.json"), "utf8");
     assert(/"vue": "\^3\./.test(manifest) && /"@astrojs\/vue": "\^7\./.test(manifest), "no Vue");
+    assert(/"@lucide\/vue": "\^1\./.test(manifest), "no icons for Vue");
     assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
     assert(!existsSync(join(FLAVOR_SITE, ".npmrc")), "the site has an .npmrc");
     assert(!/npm\.pkg\.github\.com/.test(lock), "the lockfile points at a private registry");
@@ -1758,50 +1764,101 @@ runLoud("npm", ["run", "build"], {
   cwd: FLAVOR_SITE,
   env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
 });
-check("flavor: the site builds, passes check --dist, and has a page with both badges", () => {
+check("flavor: the site builds, passes check --dist, and has a page of each fixture", () => {
   const page = join(FLAVOR_SITE, "dist", "flavor-tone-badge", "index.html");
   assert(existsSync(page), "no page for the fixture");
   const html = readFileSync(page, "utf8");
   assert(/data-flavor-list="vue"/.test(html) && /data-flavor-list="react"/.test(html), "lists");
+  const islands = join(FLAVOR_SITE, "dist", "flavor-islands", "index.html");
+  assert(existsSync(islands), "no page for the islands");
+  const islandsHtml = readFileSync(islands, "utf8");
+  assert(
+    /data-flavor-list="vue-box"/.test(islandsHtml) &&
+      /data-flavor-list="react-box"/.test(islandsHtml),
+    "boxes",
+  );
   assert(
     /Safe to publish/.test(flavorKit(["check", "--dist", "site/dist"])),
     "check --dist failed",
   );
 });
-check("flavor: the badge is HTML from the server, and no page loads Vue", () => {
-  const dist = join(FLAVOR_SITE, "dist");
-  const base = "/flavor-vue/";
-  const hasVue = (file) =>
-    /createSSRApp|createApp\(|__VUE|@vue\/|vue\.runtime/.test(readFileSync(file, "utf8"));
-  // The scripts that a page loads: the ones it names, and the ones those import. `@astrojs/vue` writes its client chunk
-  // into dist whether or not a page uses it, so a file that holds Vue is not a failure unless a page reaches it.
-  const loadedBy = (page) => {
-    const html = readFileSync(join(dist, page), "utf8");
-    const queue = [...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g)].map(
-      (match) => join(dist, match[1].replace(base, "")),
-    );
-    const seen = new Set();
-    while (queue.length > 0) {
-      const file = queue.pop();
-      if (seen.has(file) || !existsSync(file)) continue;
-      seen.add(file);
-      for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
-        queue.push(join(file, "..", next[1]));
-      }
+// The scripts that a page loads: the ones it names, and the ones those import. `@astrojs/vue` writes its client chunk
+// into dist whether or not a page uses it, so a file that holds Vue is not a failure unless a page reaches it.
+const FLAVOR_DIST = join(FLAVOR_SITE, "dist");
+const FLAVOR_BASE = "/flavor-vue/";
+const flavorHasVue = (file) =>
+  /createSSRApp|createApp\(|__VUE|@vue\/|vue\.runtime/.test(readFileSync(file, "utf8"));
+const flavorScriptsFrom = (addresses) => {
+  const queue = addresses.map((address) => join(FLAVOR_DIST, address.replace(FLAVOR_BASE, "")));
+  const seen = new Set();
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+      queue.push(join(file, "..", next[1]));
     }
-    return { html, scripts: [...seen] };
-  };
-  for (const page of ["flavor-tone-badge/index.html", "index.html"]) {
-    const { html, scripts } = loadedBy(page);
+  }
+  return [...seen];
+};
+const flavorLoadedBy = (page) => {
+  const html = readFileSync(join(FLAVOR_DIST, page), "utf8");
+  const addresses = [
+    ...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g),
+  ].map((match) => match[1]);
+  return { html, scripts: flavorScriptsFrom(addresses) };
+};
+check("flavor: the badge is HTML from the server, and a page with no island loads no Vue", () => {
+  for (const page of ["flavor-tone-badge/index.html", "docs/getting-started/index.html"]) {
+    const { html, scripts } = flavorLoadedBy(page);
     assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
     assert(
       !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
       "the badge is an island",
     );
-    const withVue = scripts.filter(hasVue);
+    const withVue = scripts.filter(flavorHasVue);
     assert(withVue.length === 0, `${page} loads Vue: ${withVue.join(", ")}`);
   }
 });
+check(
+  "flavor: the islands hydrate with Vue, only on the pages that have one, and their weight is reported",
+  () => {
+    const islands = (html, name) =>
+      [...html.matchAll(/<astro-island[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`component-export="${name}"`));
+    const attribute = (tag, name) => new RegExp(` ${name}="([^"]+)"`).exec(tag)?.[1];
+    const page = flavorLoadedBy("flavor-islands/index.html");
+    const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+    for (const name of ["CommandBox", "SourceToHtmlTabs"]) {
+      const [vue, react] = [true, false].map((wanted) =>
+        islands(page.html, name).find((tag) => {
+          const scripts = flavorScriptsFrom([
+            attribute(tag, "component-url"),
+            attribute(tag, "renderer-url"),
+          ]);
+          return scripts.some(flavorHasVue) === wanted;
+        }),
+      );
+      assert(vue && react, `${name}: no island for each flavor`);
+      // What the island costs a visitor who has nothing cached: its chunk, its renderer and what those import, gzipped.
+      const weigh = (tag) =>
+        flavorScriptsFrom([attribute(tag, "component-url"), attribute(tag, "renderer-url")])
+          .map((file) => gzipSync(readFileSync(file)).length)
+          .reduce((total, size) => total + size, 0);
+      console.log(
+        `  ${name}, gzip with its runtime: Vue ${kb(weigh(vue))}, React ${kb(weigh(react))}`,
+      );
+    }
+    // The hero of the home page has a CommandBox, so the home page is the second page that loads Vue.
+    const home = flavorLoadedBy("index.html");
+    assert(islands(home.html, "CommandBox").length > 0, "the home page has no CommandBox island");
+    assert(
+      home.scripts.filter(flavorHasVue).length > 0,
+      "the home page loads no Vue for its island",
+    );
+  },
+);
 
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:
