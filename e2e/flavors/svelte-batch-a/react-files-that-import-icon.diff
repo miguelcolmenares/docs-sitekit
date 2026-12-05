@@ -1,0 +1,19 @@
+--- a/site/src/presentation/components/site/site-footer.tsx
++++ b/site/src/presentation/components/site/site-footer.tsx
+@@ -1,6 +1,6 @@
+ import { ArrowUpRight, Box } from "lucide-react";
+ import type { BrandGlyph } from "@/domain/brands";
+-import { Icon } from "./icon";
++import { Icon } from "./icon.tsx";
+ 
+ /** A titled column of footer links. */
+ export interface FooterColumn {
+--- a/site/src/presentation/components/site/feature-grid.tsx
++++ b/site/src/presentation/components/site/feature-grid.tsx
+@@ -1,5 +1,5 @@
+ import type { BrandGlyph } from "@/domain/brands";
+-import { Icon } from "./icon";
++import { Icon } from "./icon.tsx";
+ 
+ /** One feature: an icon (a lucide name or `brand:<slug>`), an eyebrow, a title and a sentence. */
+ export interface FeatureItem {

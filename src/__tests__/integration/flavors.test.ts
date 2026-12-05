@@ -243,4 +243,19 @@ describe("applyFlavor, the Svelte flavor", () => {
       readFileSync(join(site, "src/presentation/components/site/item-card.tsx"), "utf8"),
     ).toMatch(/import \{ ToneBadge \} from "\.\/tone-badge\.tsx";/);
   });
+
+  it("takes the fixture of batch A too: the React files that import Icon name the React file, and a page shows both", () => {
+    apply();
+    const written = callModule<string[]>(RECIPES, "applyRecipe", "svelte-batch-a", repo, FIXTURES);
+    expect(written.sort()).toEqual([
+      "react-files-that-import-icon",
+      "site/src/pages/flavor-batch-a.astro",
+    ]);
+    for (const file of ["site-footer", "feature-grid"]) {
+      expect(
+        readFileSync(join(site, `src/presentation/components/site/${file}.tsx`), "utf8"),
+      ).toMatch(/import \{ Icon \} from "\.\/icon\.tsx";/);
+    }
+    expect(existsSync(join(site, "src/pages/flavor-batch-a.astro"))).toBe(true);
+  });
 });
