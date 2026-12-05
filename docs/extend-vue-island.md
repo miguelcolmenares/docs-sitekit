@@ -151,7 +151,7 @@ To reach the page from the header, add it to `nav`. A `nav` replaces the default
 
 ## What an island receives
 
-The island sees only what the page gives it. These rules are from the Astro documentation, [Framework components](https://docs.astro.build/en/guides/framework-components/), and the recipe above uses the first two:
+The island sees only what the page gives it. These rules are from the Astro documentation, [Framework components](https://docs.astro.build/en/guides/framework-components/), read on 2026-12-05, and the recipe above uses the first two:
 
 - **Props are serialized.** The props of a hydrated component are written into the HTML and read again in the browser, so pass text, numbers, booleans, lists and plain objects. A function works only while the page is rendered on the server, and a site of the kit is rendered when you build it. A function cannot reach the browser.
 - **Content comes as slots.** The page writes `<span slot="note">` and the Vue file reads it with `<slot name="note" />`. The slot is in the HTML the server sends, and the test checks it with JavaScript off.
