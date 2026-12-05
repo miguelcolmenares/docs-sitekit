@@ -4,6 +4,7 @@ import {
   blockedHeaderFiles,
   headerFilesNeedRefresh,
 } from "./header-files";
+import { assertReactSite } from "./flavors";
 import { LOCK_FILE } from "./init-site";
 import { assertManagedPaths } from "./managed-path";
 import type { SiteLock } from "./init-site";
@@ -84,6 +85,7 @@ export function addComponent(
   const lock: SiteLock = fs.exists(lockPath)
     ? (JSON.parse(fs.readText(lockPath)) as SiteLock)
     : { sitekit: template.version(), files: {} };
+  assertReactSite(lock, "add");
 
   const result: AddResult = { written: [], kept: [], missingPackages: [] };
   const imported = new Set<string>();

@@ -47,9 +47,24 @@ export interface TemplateFile {
   content: string;
 }
 
+/**
+ * What a flavor does to the template: the files of the template it leaves out, and the files it adds or replaces.
+ * A flavor is a folder of the package with the layout of a site (`template/flavors/vue/`).
+ */
+export interface FlavorSource {
+  /** Globs over paths of the site. A file of the template that matches one is not copied. */
+  omit: string[];
+  /** The files of the flavor, by path in the site. One that has the path of a file of the template replaces it. */
+  files: TemplateFile[];
+}
+
 /** The files the package ships for a new site. */
 export interface TemplateSource {
   files(): TemplateFile[];
+  /** The names of the flavors the package ships. React is the template itself and is not one of them. */
+  flavors(): string[];
+  /** One flavor. It throws when the package has no flavor of that name. */
+  flavor(name: string): FlavorSource;
   /** The deploy workflow, with the version placeholder still in it. */
   workflow(): string;
   /** The component registry. */

@@ -1,3 +1,4 @@
+import { assertReactSite } from "./flavors";
 import { LOCK_FILE } from "./init-site";
 import type { SiteLock } from "./init-site";
 import { joinPath } from "./paths";
@@ -171,6 +172,7 @@ function readLock(fs: FileSystem, path: string, siteDir: string): SiteLock {
   ) {
     throw new Error(`${siteDir}/${LOCK_FILE} is not a lock file written by sitekit.`);
   }
+  assertReactSite(lock, "upgrade");
   return { sitekit: lock.sitekit, files: { ...(files as Record<string, string>) } };
 }
 

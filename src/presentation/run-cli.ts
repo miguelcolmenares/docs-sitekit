@@ -32,7 +32,7 @@ export interface CliIo {
 const HELP = `docs-sitekit: documentation sites for GitHub Pages
 
 Usage
-  sitekit init    [--dir site] [--name <text>] [--description <text>] [--force] [--dry-run]
+  sitekit init    [--dir site] [--framework react|vue] [--name <text>] [--description <text>] [--force] [--dry-run]
   sitekit check   [--dir site] [--dist <folder>]
   sitekit list
   sitekit add <component> [--dir site] [--force]
@@ -41,6 +41,7 @@ Usage
 Options
   --root <folder>   Repository to work on. Defaults to the current folder.
   --dir <folder>    Site folder inside the repository. Defaults to "site".
+  --framework <f>   Framework of the components, for init: react (the default) or vue.
   -h, --help        Show this help.
   -v, --version     Show the version.
 `;
@@ -78,6 +79,7 @@ export function runCli(argv: string[], io: CliIo): number {
           {
             root,
             siteDir,
+            framework: values.framework,
             force: values.force,
             dryRun: values["dry-run"],
             overrides: { name: values.name, description: values.description },
@@ -240,6 +242,7 @@ function parse(argv: string[]) {
     options: {
       root: { type: "string" },
       dir: { type: "string" },
+      framework: { type: "string" },
       name: { type: "string" },
       description: { type: "string" },
       dist: { type: "string" },
