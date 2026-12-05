@@ -239,6 +239,57 @@ describe("parseSiteConfig stats", () => {
   });
 });
 
+describe("parseSiteConfig hero.compatibility", () => {
+  const row = {
+    label: "Your own components can be",
+    base: { name: "Astro", icon: "brand:astro" },
+    items: [
+      { name: "React", icon: "brand:react" },
+      { name: "Svelte", icon: "brand:svelte", href: "/docs/extend-svelte-island/" },
+      { name: "Vue" },
+    ],
+  };
+  const withRow = (compatibility: unknown) => ({
+    ...valid,
+    hero: { ...valid.hero, compatibility },
+  });
+
+  it("is off when the key is missing, so a site never claims a framework its author did not name", () => {
+    expect(parseSiteConfig(valid).hero.compatibility).toBeUndefined();
+  });
+
+  it("accepts a label, a base and items with an optional logo and an optional link", () => {
+    expect(parseSiteConfig(withRow(row)).hero.compatibility).toEqual(row);
+  });
+
+  it("does not need a base", () => {
+    const { label, items } = row;
+    expect(parseSiteConfig(withRow({ label, items })).hero.compatibility?.base).toBeUndefined();
+  });
+
+  it("asks for a label and at least one item", () => {
+    expect(() => parseSiteConfig(withRow({ items: row.items }))).toThrow(
+      /hero\.compatibility\.label/,
+    );
+    expect(() => parseSiteConfig(withRow({ label: "x", items: [] }))).toThrow(
+      /hero\.compatibility\.items/,
+    );
+  });
+
+  it("checks the logo of an item like any other icon, and says the closest brand", () => {
+    expect(() =>
+      parseSiteConfig(withRow({ label: "x", items: [{ name: "Vue", icon: "brand:vue" }] })),
+    ).toThrow(/hero\.compatibility\.items\.0\.icon[\s\S]*Unknown brand "vue"/);
+  });
+
+  it("rejects a key that is not declared, in the row or in an item", () => {
+    expect(() => parseSiteConfig(withRow({ ...row, color: "red" }))).toThrow(/color/);
+    expect(() =>
+      parseSiteConfig(withRow({ label: "x", items: [{ name: "Vue", version: "3" }] })),
+    ).toThrow(/version/);
+  });
+});
+
 describe("parseSiteConfig footer links", () => {
   const withFooter = (links: unknown[]) => ({ ...valid, footer: { links } });
 

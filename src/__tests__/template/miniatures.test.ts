@@ -24,13 +24,15 @@ function runsScript(source: string): boolean {
   return importedAstro(source).some(({ text }) => {
     if (/<script/.test(text)) return true;
     // A directive guarded by a prop (`{command && <CommandBox client:visible />}`) runs only when the example passes it.
-    return text
-      .split("\n")
-      .filter((line) => line.includes("client:"))
-      .some((line) => {
-        const guard = /\{(\w+) && </.exec(line)?.[1];
-        return guard === undefined || new RegExp(`\\b${guard}=`).test(source);
-      });
+    // Prettier may wrap the guard: `command && (` on the line before the tag.
+    const lines = text.split("\n");
+    return lines.some((line, index) => {
+      if (!line.includes("client:")) return false;
+      const guard =
+        /\{(\w+) && </.exec(line)?.[1] ??
+        /^\s*\{?\s*(\w+) && \($/.exec(lines[index - 1] ?? "")?.[1];
+      return guard === undefined || new RegExp(`\\b${guard}=`).test(source);
+    });
   });
 }
 

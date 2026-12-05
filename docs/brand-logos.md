@@ -36,6 +36,7 @@ A logo is drawn as an inline SVG, filled with `currentColor`. It takes the color
 | `brand:npm`         | npm          |
 | `brand:openvsx`     | OpenVSX      |
 | `brand:react`       | React        |
+| `brand:svelte`      | Svelte       |
 | `brand:tailwindcss` | Tailwind CSS |
 | `brand:typescript`  | TypeScript   |
 | `brand:vercel`      | Vercel       |

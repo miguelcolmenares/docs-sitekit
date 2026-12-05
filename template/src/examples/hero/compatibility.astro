@@ -1,0 +1,17 @@
+---
+import Hero from "@/presentation/components/site/hero.astro";
+---
+
+<Hero
+  title="Documentation sites that look like a product."
+  lede="A design system with a light and a dark theme, and a scaffold that publishes to GitHub Pages."
+  primary={{ label: "Get started", href: "#" }}
+  compatibility={{
+    label: "Your own components can be",
+    base: { name: "Astro", icon: "brand:astro" },
+    items: [
+      { name: "React", icon: "brand:react" },
+      { name: "Svelte", icon: "brand:svelte", href: "#" },
+    ],
+  }}
+/>

@@ -187,7 +187,7 @@ describe("the brands that ship", () => {
 
   it("are what the pinned simple-icons builds today: module and notices are up to date", () => {
     const output = execFileSync("node", [SCRIPT, "--check"], { encoding: "utf8" });
-    expect(output).toContain(`up to date (12 brands, simple-icons ${pinnedVersion})`);
+    expect(output).toContain(`up to date (13 brands, simple-icons ${pinnedVersion})`);
   });
 
   it("pin simple-icons to one exact version, as a dev dependency of the kit only", () => {

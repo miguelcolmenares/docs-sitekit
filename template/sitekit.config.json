@@ -10,7 +10,7 @@
     "image": "/social.png"
   },
   "hero": {
-    "badge": "Astro \u00b7 Tailwind \u00b7 shadcn/ui \u00b7 lucide",
+    "badge": "Astro \u00b7 React, Vue and Svelte",
     "title": "Documentation sites that look like a product.",
     "lede": "A design system with a light and a dark theme, a content pipeline that reads your repository, and a scaffold that publishes to GitHub Pages. MIT licensed.",
     "primary": {
@@ -20,6 +20,15 @@
     "secondary": {
       "label": "Browse the components",
       "href": "/docs/components/"
+    },
+    "compatibility": {
+      "label": "Your own components can be",
+      "base": { "name": "Astro", "icon": "brand:astro" },
+      "items": [
+        { "name": "React", "icon": "brand:react" },
+        { "name": "Vue", "href": "/docs/extend-vue-island/" },
+        { "name": "Svelte", "icon": "brand:svelte", "href": "/docs/extend-svelte-island/" }
+      ]
     }
   },
   "stats": [

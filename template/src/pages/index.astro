@@ -24,6 +24,17 @@ const sections = config.collections
   .filter((section) => section.documents.length > 0);
 // A link in the config that starts with "/" is a path on this site, so it gets the base.
 const resolve = (link: { label: string; href: string }) => ({ ...link, href: link.href.startsWith("/") ? href(link.href) : link.href });
+// The compatibility row of the hero: a path in it gets the base, as the links above do.
+const { compatibility: row } = config.hero;
+const resolveItem = (item: { name: string; icon?: string; href?: string }) => ({
+  ...item,
+  href: item.href?.startsWith("/") ? href(item.href) : item.href,
+});
+const compatibility = row && {
+  label: row.label,
+  items: row.items.map(resolveItem),
+  base: row.base && resolveItem(row.base),
+};
 ---
 
 <BaseLayout>
@@ -34,6 +45,8 @@ const resolve = (link: { label: string; href: string }) => ({ ...link, href: lin
     command={config.site.installCommand}
     primary={resolve(config.hero.primary)}
     secondary={config.hero.secondary && resolve(config.hero.secondary)}
+    compatibility={compatibility}
+    brands={site.customBrands}
   />
 
   {

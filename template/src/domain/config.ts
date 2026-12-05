@@ -53,6 +53,23 @@ const feature = z.strictObject({
   text: z.string().min(1).describe("The text of the card."),
 });
 
+/** One framework of the compatibility row: a name, a logo, and optionally the page about it. */
+const compatibilityItem = z.strictObject({
+  name: z.string().min(1).describe("The name shown in the row, such as `Vue`."),
+  icon: iconName
+    .optional()
+    .describe(
+      "The logo before the name: `brand:<slug>` for a logo that ships, `brand:custom/<name>` for your own, or a lucide icon. Without it the row shows the name alone.",
+    ),
+  href: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Where the name links to: a path of the site such as `/docs/extend-vue-island/`, which gets the site base, or a full URL. Without it the name is plain text.",
+    ),
+});
+
 const stat = z.strictObject({
   value: z.string().min(1).describe("The number or short value, shown as the large text."),
   label: z.string().min(1).describe("What the value counts."),
@@ -232,6 +249,24 @@ export const siteConfigSchema = z
         lede: z.string().min(1).describe("The text under the headline."),
         primary: link.describe("The main action of the hero."),
         secondary: link.optional().describe("A second, quieter action."),
+        compatibility: z
+          .strictObject({
+            label: z
+              .string()
+              .min(1)
+              .describe("The sentence before the names, such as `Your own components can be`."),
+            items: z
+              .array(compatibilityItem)
+              .min(1)
+              .describe("The frameworks the label talks about, in the order shown."),
+            base: compatibilityItem
+              .optional()
+              .describe("The framework the site is built on. It is shown first, after `Built on`."),
+          })
+          .optional()
+          .describe(
+            "A row of framework names, with a logo where there is one, at the bottom of the hero. Without the key, there is no row: a site says it works with a framework only when its author writes it here.",
+          ),
       })
       .describe("The top of the home page."),
     features: z

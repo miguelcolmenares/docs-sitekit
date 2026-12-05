@@ -182,6 +182,11 @@ export const PAGES: readonly PageSpec[] = [
         title: "Only what is required",
         text: "A headline, a lede and one action. The badge, the command and the second action are optional.",
       },
+      {
+        id: "compatibility",
+        title: "With the compatibility row",
+        text: "A row at the bottom of the hero that names the framework the site is built on and the ones its own components can use. A name with an `href` is a link, and a logo is hidden from assistive technology because the name is next to it.",
+      },
     ],
   },
   {

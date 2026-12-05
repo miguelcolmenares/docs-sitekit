@@ -952,12 +952,17 @@ test.describe("the related components at the foot of a page", () => {
   test("lists, on the page of a component that needs others, the ones it needs, and only those with a page", async ({
     page,
   }) => {
-    // Hero requires button, command-box and tone-badge, which have pages, in the order of the registry.
+    // Hero requires button, tone-badge, icon and command-box, which have pages, in the order of the registry.
     await page.goto(url("hero"));
-    await expect(cards(page).locator("h3")).toHaveText(["Button", "ToneBadge", "CommandBox"]);
+    await expect(cards(page).locator("h3")).toHaveText([
+      "Button",
+      "ToneBadge",
+      "Icon",
+      "CommandBox",
+    ]);
     await expect(
       cards(page).locator("span").filter({ hasText: "Used by this component" }),
-    ).toHaveCount(3);
+    ).toHaveCount(4);
     await page.goto(url("button"));
     await expect(cards(page).locator("h3")).toHaveText(["Hero", "CtaBand"]);
   });
@@ -976,7 +981,7 @@ test.describe("the related components at the foot of a page", () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto(`${OWN}${url("hero")}`);
-    await expect(cards(page)).toHaveCount(3);
+    await expect(cards(page)).toHaveCount(4);
     await expect(cards(page).first()).toBeVisible();
     await context.close();
   });
