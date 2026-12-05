@@ -2,7 +2,13 @@
 
 Add a Vue component to a page of your site, next to a React one. Both are rendered on the server, and each one loads its script on its own.
 
-Astro runs components of other frameworks as islands. The components of the kit stay React. This guide adds Vue for a page of your own: the integration `@astrojs/vue` and its runtime `vue`, one line in `site/astro.config.ts`, a `.vue` file and an Astro page that uses it. A page pays for Vue only if it has a Vue island, and the other pages request no Vue file.
+Astro runs components of other frameworks as islands. The components of the kit stay React. This guide adds Vue for a page of your own, and you get:
+
+- the integration `@astrojs/vue` and its runtime `vue`, as two packages in `site/`,
+- one line in `site/astro.config.ts`,
+- a `.vue` file with a prop and a named slot, and an Astro page that uses it,
+- a page that is readable without JavaScript, because the island is rendered on the server,
+- a Vue runtime that only the pages with a Vue island load.
 
 ## The packages
 
@@ -21,10 +27,16 @@ Install the two packages in `site/`. These are the versions the guide was tested
 <!-- /recipe-file -->
 <!-- prettier-ignore-end -->
 
+<!-- prettier-ignore-start -->
+<!-- recipe-install: vue-island -->
 ```bash
 cd site
 npm install @astrojs/vue@^7.1.6 vue@^3.5.47
 ```
+<!-- /recipe-install -->
+<!-- prettier-ignore-end -->
+
+The command above is written from `packages.json` by `npm run build:docs`, so the page cannot name other packages than the ones the test installed.
 
 ## The integration
 
@@ -137,6 +149,43 @@ import VueCounter from "@/presentation/tools/vue-counter.vue";
 
 To reach the page from the header, add it to `nav`. A `nav` replaces the default menu, so write every link you want. See [the header menu](./options-navigation.md#the-header-menu).
 
+## What an island receives
+
+The island sees only what the page gives it. These rules are from the Astro documentation, [Framework components](https://docs.astro.build/en/guides/framework-components/), and the recipe above uses the first two:
+
+- **Props are serialized.** The props of a hydrated component are written into the HTML and read again in the browser, so pass text, numbers, booleans, lists and plain objects. A function works only while the page is rendered on the server, and a site of the kit is rendered when you build it. A function cannot reach the browser.
+- **Content comes as slots.** The page writes `<span slot="note">` and the Vue file reads it with `<slot name="note" />`. The slot is in the HTML the server sends, and the test checks it with JavaScript off.
+- **A Vue file cannot import an `.astro` component.** To put an Astro component inside an island, pass it as a slot from the page.
+- **Only an `.astro` file can use components of several frameworks.** That is why the page is an `.astro` file, and why the directives below are written there.
+
+## When the island loads
+
+A directive on the island says when it is hydrated. There are five, and a page may use a different one for each island:
+
+| Directive        | The island is hydrated                                                   |
+| ---------------- | ------------------------------------------------------------------------ |
+| `client:load`    | as soon as the page loads                                                |
+| `client:idle`    | when the browser has finished loading and is idle                        |
+| `client:visible` | when it comes into view                                                  |
+| `client:media`   | when a media query matches, such as `client:media="(max-width: 50em)"`   |
+| `client:only`    | in the browser only, with the name of the framework, `client:only="vue"` |
+
+The recipe tests `client:visible` for the Vue island and `client:load` for the React one. The other three are Astro's, and nothing in this repository drives them. Pick `client:only` last: the server renders nothing for that island, so the page reads without the island when JavaScript is off.
+
+## What it costs
+
+A page pays for Vue only if it has a Vue island. The home page of the guide's site has no Vue file in its HTML, and a test checks that it requests none.
+
+On the page that has the island, Vue adds about 30 KB. These sizes are the gzip (level 6) of the files in `dist/_astro/` after `astro build` of the guide's site, measured on 2026-12-04 with `@astrojs/vue` 7.1.6 and `vue` 3.5.47:
+
+| File                         | What it is                 | Compressed |
+| ---------------------------- | -------------------------- | ---------- |
+| `runtime-core.esm-bundler.*` | the Vue runtime            | 26,600 B   |
+| `client.*` (the Vue one)     | the Astro renderer for Vue | 3,369 B    |
+| `vue-counter.*`              | the island                 | 695 B      |
+
+That is 30,664 B. For comparison, the Astro renderer for React, which the `CommandBox` on the same page already loads, is 65,867 B. The sizes move with each release, and a real component is bigger than this one. To measure your own build, run `gzip -6 -c dist/_astro/<file> | wc -c` on each file that the `astro-island` of the page names in `component-url` and `renderer-url`, and on the files they import.
+
 ## `npm run check`
 
 `npm run check` (`astro check`) accepts the import of a `.vue` file that has its extension, and it checks the props you pass: a prop of the wrong type, or one the component does not declare, is an error. It does not read inside the `.vue` file, so a type error in its `<script>` is not reported there.
@@ -144,6 +193,13 @@ To reach the page from the header, add it to `nav`. A `nav` replaces the default
 ## After an upgrade
 
 The guide edits three files of the kit: `package.json`, `package-lock.json` and `astro.config.ts`. `sitekit upgrade` keeps them when the kit did not change them, and when it did, it leaves yours as they are and writes the kit's version next to each as `.sitekit-new`, for you to merge. It never removes the packages, the integration, the `.vue` files or the page. The kit bumps its dependencies often, so expect this: [A site with its own packages](./upgrading.md#a-site-with-its-own-packages) says how to merge, and that `npm install` comes after. `sitekit check` passes with the `.sitekit-new` files in place.
+
+## Where this stops
+
+- The components of the kit are React. This guide does not change them, and a Vue island cannot use them. It can sit next to them on a page.
+- State shared between a Vue island and another island is not covered: the Astro page does not cover it and no test here drives it.
+- `npm run check` does not read inside a `.vue` file. Checking its `<script>` would need `vue-tsc`, which the recipe does not install.
+- Each framework you add brings its runtime to the pages that use it. Add one only when a page needs it.
 
 ## How it is tested
 

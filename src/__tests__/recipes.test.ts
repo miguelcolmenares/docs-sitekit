@@ -54,6 +54,11 @@ const independenceProblems = (site: object) =>
   callModule<string[]>(RECIPES, "independenceProblems", site);
 const markersOf = (markdown: string) =>
   callModule<Array<{ recipe: string; path: string }>>(RECIPE_DOCS, "markersOf", markdown);
+const installMarkersOf = (markdown: string) =>
+  callModule<string[]>(RECIPE_DOCS, "installMarkersOf", markdown);
+const renderInstall = (recipe: string) => callModule<string>(RECIPE_DOCS, "renderInstall", recipe);
+const declaredPackages = (name: string) =>
+  callModule<Record<string, string>>(RECIPES, "declaredPackages", name);
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 const DOCS = readdirSync(join(ROOT, "docs"));
 const GUIDES = DOCS.filter((file) => /^extend-.+\.md$/.test(file)).sort();
@@ -206,6 +211,22 @@ describe("the guides of Extending your site", () => {
         .sort(),
     );
   });
+
+  it.each(GUIDES)(
+    "%s prints the install command of its recipe, only if the recipe has packages",
+    (file) => {
+      const name = file.replace(/^extend-/, "").replace(/\.md$/, "");
+      const page = read(`docs/${file}`);
+      const declared = Object.entries(declaredPackages(name)).map(
+        ([pkg, range]) => `${pkg}@${range}`,
+      );
+      expect(installMarkersOf(page)).toEqual(declared.length > 0 ? [name] : []);
+      // The page names the packages the test installed, with the range it tested, and no other `npm install`.
+      const commands = [...page.matchAll(/npm install ([^\n`]+)/g)].map((match) => match[1]);
+      expect(commands).toEqual(declared.length > 0 ? [declared.join(" ")] : []);
+      if (declared.length > 0) expect(page).toContain(renderInstall(name));
+    },
+  );
 
   it.each(GUIDES)("%s says what covers it, and the files and groups it names exist", (file) => {
     const name = file.replace(/^extend-/, "").replace(/\.md$/, "");

@@ -803,6 +803,29 @@ describe("the pages of the guides", () => {
     expect(failed.stderr).toMatch(/Recipe "collection" has no file notes\/nope\.md\. It has: /);
   });
 
+  it("print the install command from packages.json, repair it when it was edited, and fail for a recipe with no packages", () => {
+    const page = join(copy, "extend-vue-island.md");
+    const command = "npm install @astrojs/vue@^7.1.6 vue@^3.5.47";
+    expect(readFileSync(page, "utf8")).toContain(`\`\`\`bash\ncd site\n${command}\n\`\`\``);
+
+    writeFileSync(page, readFileSync(page, "utf8").replace(command, "npm install vue@latest"));
+    const stale = build(copy, "--check");
+    expect(stale.status).toBe(1);
+    expect(stale.stderr).toContain("docs/extend-vue-island.md is out of date");
+    expect(build(copy).status).toBe(0);
+    expect(readFileSync(page, "utf8")).toContain(command);
+    expect(readFileSync(page, "utf8")).not.toContain("vue@latest");
+    expect(build(copy, "--check").status).toBe(0);
+
+    write(
+      join(copy, "no-packages.md"),
+      "<!-- recipe-install: collection -->\n<!-- /recipe-install -->\n",
+    );
+    const failed = build(copy);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain('Recipe "collection" declares no packages');
+  });
+
   it("show a diff with the name of the file it changes, not of the diff", () => {
     const page = readFileSync(join(DOCS, "extend-tokens.md"), "utf8");
     expect(page).toContain('```diff title="site/design/tokens.json"');
