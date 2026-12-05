@@ -1128,6 +1128,25 @@ for (const name of flavorNames(PACKED_TEMPLATE)) {
         `React in: ${withReact.map((file) => relative(flavorDist, file)).join(", ")}`,
       );
     });
+    // Last, because it changes the build the checks above compare with the React one. The
+    // browser specs that run against every flavor read v1.3.0, as the React site shows it.
+    check(`${label}: a rebuild after a release shows the new version in the footer`, () => {
+      const manifest = join(repo, "package.json");
+      const original = readFileSync(manifest, "utf8");
+      writeFileSync(manifest, original.replace('"version": "1.2.3"', '"version": "1.3.0"'));
+      const result = capture("npm", ["run", "build"], {
+        cwd: flavorSite,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(
+        result.status === 0,
+        `the build exited with ${result.status}\n${(result.stdout + result.stderr).slice(-800)}`,
+      );
+      assert(
+        />v1\.3\.0</.test(readFileSync(join(flavorDist, "index.html"), "utf8")),
+        "the rebuilt footer does not show v1.3.0",
+      );
+    });
   }
 }
 
