@@ -114,9 +114,9 @@ describe("CardGrid", () => {
     expect(grid()).toContain("grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3");
   });
 
-  it("gives cards with a tile two columns from md and three from xl", () => {
+  it("gives cards with a tile two columns from md and three from 2xl", () => {
     const html = grid(true);
-    expect(html).toContain("md:grid-cols-2 xl:grid-cols-3");
+    expect(html).toContain("md:grid-cols-2 2xl:grid-cols-3");
     expect(html).not.toContain("lg:grid-cols-3");
   });
 });

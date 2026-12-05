@@ -42,7 +42,8 @@ const INDEX_WIDTHS = [
   { width: 360, columns: 1, tile: 56 },
   { width: 390, columns: 1, tile: 56 },
   { width: 768, columns: 2, tile: 80 },
-  { width: 1280, columns: 3, tile: 80 },
+  { width: 1280, columns: 2, tile: 80 },
+  { width: 1536, columns: 3, tile: 80 },
 ] as const;
 const indexCards = (page: Page) => page.locator("main section a.group");
 

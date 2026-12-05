@@ -325,7 +325,7 @@
         {
           "name": "tiles",
           "type": "boolean",
-          "text": "Set it when the cards have an icon tile. They need more width for the text, so the grid has two columns from md and three only from xl, not from lg.",
+          "text": "Set it when the cards have an icon tile. They need more width for the text, so the grid has two columns from md and three only from 2xl (1536 px), not from lg: at 1280 px three columns cut the descriptions.",
           "allowed": "true, false",
           "default": "false"
         },
