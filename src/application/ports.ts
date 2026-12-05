@@ -84,10 +84,11 @@ export interface ComponentEntry {
    */
   example?: string;
   /**
-   * The same component written for another framework, by flavor name. A site that has a flavor takes the `files` of
-   * its flavor and none of the entry's own, from `template/flavors/<name>/`, and the paths are the ones in the site.
-   * `requires` is the same for every flavor. An entry with a `.tsx` file and no entry for a flavor is React only.
-   * Nothing reads this key yet: `add`, `list` and `upgrade` use `files`, so a site made so far means React.
+   * The same component written for another framework, by flavor name. A site that has a flavor takes the entry's `files`
+   * that the flavor does not omit (they are shared: `icon` keeps its `domain/brands/` files) and the `files` of its
+   * flavor, from `template/flavors/<name>/`, and the paths are the ones in the site. `requires` is the same for every
+   * flavor. An entry with a file the flavor omits (a `.tsx` file) and no entry for the flavor is React only, and
+   * `add` and `list` follow that (`componentFiles`).
    */
   flavors?: Record<string, { files: string[] }>;
 }

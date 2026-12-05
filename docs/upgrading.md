@@ -118,6 +118,15 @@ summary {
 }
 ```
 
+## A site made before the lock named a framework
+
+The lock can name the framework a site was made with, in a `flavor` key. A site made by 0.5.0 or an earlier version has no such key, and no key
+always means React, the components the template has always had. `sitekit upgrade` and `sitekit add` take the framework from the lock, so for
+such a site **nothing changes**: the same files are compared, the same ones are replaced, added or kept, and the lock is written
+back with the version and the hashes only, with no `flavor` added. `sitekit list` shows every component, as before.
+
+A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`.
+
 ## What it never touches
 
 - **Your content.** `docs/`, `examples/`, `README.md` and `CHANGELOG.md` are not in the lock.

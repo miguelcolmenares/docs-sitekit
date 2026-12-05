@@ -934,6 +934,83 @@ for (const name of flavorNames(PACKED_TEMPLATE)) {
       }
     },
   );
+  if (made) {
+    check(
+      `${label}: list shows what a Vue site can add, and not a component that is React only`,
+      () => {
+        const result = kit(["list"]);
+        assert(result.status === 0, `list exited with ${result.status}\n${result.stderr}`);
+        const listed = result.stdout.split("\n").map((line) => line.split(/\s+/)[0]);
+        assert(
+          listed.includes("tone-badge") && listed.includes("icon"),
+          "a Vue component is missing",
+        );
+        assert(
+          !listed.includes("badge") && !listed.includes("tooltip"),
+          "a React primitive is listed",
+        );
+      },
+    );
+    check(
+      `${label}: deleting a component of the site and running add restores it from the flavor, and keeps the lock`,
+      () => {
+        const folder = join(flavorSite, "src", "presentation", "components", "site");
+        const files = ["tone-badge.vue", "tone-badge.ts"].map((file) => join(folder, file));
+        const lockPath = join(flavorSite, ".sitekit.json");
+        const original = files.map((file) => readFileSync(file, "utf8"));
+        const lockBefore = readFileSync(lockPath, "utf8");
+        for (const file of files) rmSync(file);
+        const result = kit(["add", "tone-badge"]);
+        assert(result.status === 0, `add exited with ${result.status}\n${result.stderr}`);
+        files.forEach((file, index) => {
+          assert(existsSync(file), `${relative(flavorSite, file)} was not restored`);
+          assert(
+            readFileSync(file, "utf8") === original[index],
+            `${file} is not the flavor's file`,
+          );
+        });
+        assert(readFileSync(lockPath, "utf8") === lockBefore, "add changed the lock");
+        assert(
+          !existsSync(join(folder, "tone-badge.tsx")),
+          "add wrote the React file into a Vue site",
+        );
+      },
+    );
+    check(`${label}: add refuses a component with no ${name} version and writes nothing`, () => {
+      const result = kit(["add", "badge"]);
+      assert(result.status === 1, `add exited with ${result.status}`);
+      assert(
+        new RegExp(`has no ${name} version`).test(result.stderr) &&
+          /exists for: react/.test(result.stderr),
+        `got: ${result.stderr}`,
+      );
+      assert(
+        !existsSync(join(flavorSite, "src", "presentation", "components", "ui", "badge.tsx")),
+        "add wrote badge.tsx",
+      );
+    });
+    check(
+      `${label}: upgrade follows the flavor, so it changes nothing and brings back no React file`,
+      () => {
+        const lockBefore = readFileSync(join(flavorSite, ".sitekit.json"), "utf8");
+        const result = kit(["upgrade", "--dry-run"]);
+        assert(result.status === 0, `upgrade exited with ${result.status}\n${result.stderr}`);
+        assert(
+          new RegExp(`\\(${name} flavor\\)`).test(result.stdout),
+          `the report does not name the flavor: ${result.stdout}`,
+        );
+        assert(
+          /0 replaced, 0 added, 0 kept, 0 to merge/.test(result.stdout),
+          `got: ${result.stdout}`,
+        );
+        assert(!/\.tsx/.test(result.stdout), "the report lists a React file");
+        assert(
+          readFileSync(join(flavorSite, ".sitekit.json"), "utf8") === lockBefore,
+          "lock changed",
+        );
+      },
+    );
+  }
   const manifestChecked =
     made &&
     check(

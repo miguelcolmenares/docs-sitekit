@@ -87,6 +87,7 @@ export function fakeTemplate(
     version?: string;
     workflow?: string;
     flavors?: Record<string, FlavorSource>;
+    registry?: ComponentRegistry;
   } = {},
 ): TemplateSource {
   const files = overrides.files ?? [
@@ -126,7 +127,7 @@ export function fakeTemplate(
       return flavor;
     },
     workflow: () => overrides.workflow ?? "run: npx sitekit@__SITEKIT_VERSION__ check\n",
-    registry: () => registry,
+    registry: () => overrides.registry ?? registry,
     version: () => overrides.version ?? "0.1.0",
   };
 }

@@ -1,12 +1,4 @@
-import {
-  addComponent,
-  filesFor,
-  frameworksOf,
-  initSite,
-  LOCK_FILE,
-  resolveFramework,
-  upgradeSite,
-} from "../application";
+import { filesFor, frameworksOf, initSite, LOCK_FILE, resolveFramework } from "../application";
 import type { FlavorSource, SiteLock, TemplateFile } from "../application";
 import { fakeEnv, fakeTemplate, MemoryFileSystem, sha } from "./support/memory";
 
@@ -206,35 +198,5 @@ describe("initSite with a framework", () => {
     expect(() => run({ framework: "vue" })).toThrow(/already has files/);
     run({ framework: "vue", force: true });
     expect(fs.readText(`${SITE}/src/cn.ts`)).toBe("// the cn of the flavor\n");
-  });
-});
-
-describe("a site made with a flavor, before #140", () => {
-  it("is not changed by `add`, which would put React files in it", () => {
-    const { fs, deps, run } = setup();
-    run({ framework: "vue" });
-    const before = [...fs.files];
-    expect(() =>
-      addComponent({ fs, template: deps.template, hash: sha }, { siteAbs: SITE, name: "button" }),
-    ).toThrow(/made with the vue flavor/);
-    expect([...fs.files]).toEqual(before);
-  });
-
-  it("is not changed by `upgrade`, which would bring back the files the flavor leaves out", () => {
-    const { fs, deps, run } = setup();
-    run({ framework: "vue" });
-    const before = [...fs.files];
-    expect(() => upgradeSite(deps, { root: ROOT, siteDir: "site", apply: true })).toThrow(
-      /made with the vue flavor/,
-    );
-    expect([...fs.files]).toEqual(before);
-  });
-
-  it("does not stop a site of React: no flavor in the lock means React, as for every site made before", () => {
-    const { fs, deps, run } = setup();
-    run();
-    expect(() =>
-      addComponent({ fs, template: deps.template, hash: sha }, { siteAbs: SITE, name: "button" }),
-    ).not.toThrow();
   });
 });

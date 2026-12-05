@@ -3,13 +3,16 @@ import { resolve } from "node:path";
 import {
   addComponent,
   checkSite,
+  frameworkNamed,
+  frameworkOfLock,
   initSite,
   isSafeToPublish,
   listComponents,
+  LOCK_FILE,
   NEW_VERSION_SUFFIX,
   upgradeSite,
 } from "../application";
-import type { UpgradeResult } from "../application";
+import type { SiteLock, UpgradeResult } from "../application";
 import { countFindings, formatFinding, summarizeFindings } from "../../template/src/domain";
 // Deep imports on purpose: the template infrastructure barrel also exports the markdown renderer,
 // which belongs to the generated site and must not end up in this CLI.
@@ -41,7 +44,8 @@ Usage
 Options
   --root <folder>   Repository to work on. Defaults to the current folder.
   --dir <folder>    Site folder inside the repository. Defaults to "site".
-  --framework <f>   Framework of the components, for init: react (the default) or vue.
+  --framework <f>   Framework of the components, for init only: react (the default) or vue.
+                    A site keeps its framework: list, add and upgrade read it from the lock.
   -h, --help        Show this help.
   -v, --version     Show the version.
 `;
@@ -66,6 +70,13 @@ export function runCli(argv: string[], io: CliIo): number {
   if (values.help || command === undefined) {
     io.out(HELP);
     return command === undefined && !values.help ? 2 : 0;
+  }
+
+  if (values.framework !== undefined && command !== "init") {
+    io.err(
+      `--framework is only for \`sitekit init\`. A site keeps the flavor it was made with, and \`${command}\` reads it from ${LOCK_FILE}.\n`,
+    );
+    return 2;
   }
 
   const root = resolve(io.cwd, values.root ?? ".");
@@ -135,7 +146,15 @@ export function runCli(argv: string[], io: CliIo): number {
         return isSafeToPublish(report) ? 0 : 1;
       }
       case "list": {
-        for (const component of listComponents(template.registry()))
+        // A site lists the components of its own framework. With no site here, every component is listed, as before.
+        const lockPath = resolve(root, siteDir, LOCK_FILE);
+        const framework = nodeFileSystem.exists(lockPath)
+          ? frameworkNamed(
+              template,
+              frameworkOfLock(template, JSON.parse(nodeFileSystem.readText(lockPath)) as SiteLock),
+            )
+          : undefined;
+        for (const component of listComponents(template.registry(), framework))
           io.out(`${component.name.padEnd(16)} ${component.description}\n`);
         return 0;
       }
@@ -179,7 +198,9 @@ function describeUpgrade(result: UpgradeResult, siteDir: string): string {
   const lines: string[] = [];
   const versions =
     result.from === result.to ? `at ${result.to}` : `from ${result.from} to ${result.to}`;
-  lines.push(`Upgrading ${siteDir}/ ${versions}.`);
+  lines.push(
+    `Upgrading ${siteDir}/${result.flavor ? ` (${result.flavor} flavor)` : ""} ${versions}.`,
+  );
   if (result.dryRunReason === "uncommitted-changes") {
     lines.push(
       "The working tree has uncommitted changes, so this is a dry run and nothing was written.",

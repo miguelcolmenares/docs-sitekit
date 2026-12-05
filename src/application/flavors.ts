@@ -1,5 +1,5 @@
 import { matchesAny } from "../../template/src/domain";
-import type { TemplateFile, TemplateSource } from "./ports";
+import type { ComponentEntry, TemplateFile, TemplateSource } from "./ports";
 
 /** The framework of the template itself. It is the default and it has no folder of flavor. */
 export const DEFAULT_FRAMEWORK = "react";
@@ -40,11 +40,58 @@ export function filesFor(template: TemplateSource, framework: string): TemplateF
   return [...kept, ...flavor.files.filter((file) => !taken.has(file.path))];
 }
 
-/** Stop a command that does not know flavors yet from touching a site that has one. `sitekit add` and `upgrade` follow it in #140. */
-export function assertReactSite(lock: { flavor?: unknown }, command: string): void {
-  if (typeof lock.flavor === "string" && lock.flavor !== "") {
+/**
+ * The framework a site was made with, read from its lock. A lock with no `flavor` key is React, as every site made before
+ * flavors. A flavor that this package does not ship is an error, and so is a value that is not a name: a command that
+ * went on would write the files of another framework into the site. Run it before anything is written.
+ */
+export function frameworkOfLock(template: TemplateSource, lock: { flavor?: unknown }): string {
+  if (lock.flavor === undefined) return DEFAULT_FRAMEWORK;
+  if (typeof lock.flavor !== "string" || lock.flavor === "") {
     throw new Error(
-      `This site was made with the ${lock.flavor} flavor, and \`sitekit ${command}\` does not follow a flavor yet, so it would put React files in it. Nothing was changed.`,
+      `The lock file of this site has a "flavor" that is not a name (${JSON.stringify(lock.flavor)}). Remove the key for a site made with React. Nothing was changed.`,
     );
   }
+  const known = frameworksOf(template);
+  if (!known.includes(lock.flavor)) {
+    throw new Error(
+      `This site was made with the ${lock.flavor} flavor, which this version of docs-sitekit does not ship (it ships: ${known.join(", ")}). Install the version that made the site. Nothing was changed.`,
+    );
+  }
+  return lock.flavor;
+}
+
+/** What `componentFiles` needs to know about a framework: its name and the globs of the files of the template it leaves out. */
+export interface Framework {
+  name: string;
+  omit: readonly string[];
+}
+
+/** The framework of a name, with what it omits. React omits nothing. */
+export function frameworkNamed(template: TemplateSource, name: string): Framework {
+  return {
+    name,
+    omit: name === DEFAULT_FRAMEWORK ? [] : template.flavor(name).omit,
+  };
+}
+
+/**
+ * The files of a component in a framework, or `undefined` when it has no version in it. In React they are the `files`
+ * of the entry. In a flavor they are the files of the entry that the flavor does not omit, which are shared (`icon`
+ * keeps its `domain/brands/` files, `button` its `button-variants.ts`), and the files of `flavors.<name>`. An entry
+ * that has a file the flavor omits and no `flavors.<name>` is React only.
+ */
+export function componentFiles(entry: ComponentEntry, framework: Framework): string[] | undefined {
+  if (framework.name === DEFAULT_FRAMEWORK) return entry.files;
+  const own = entry.flavors?.[framework.name]?.files;
+  const shared = entry.files.filter((path) => !matchesAny(path, framework.omit));
+  if (own === undefined && shared.length < entry.files.length) return undefined;
+  return [...new Set([...shared, ...(own ?? [])])];
+}
+
+/** The names of the frameworks that have a version of the component: React always, and each flavor that has files for it. */
+export function frameworksWith(template: TemplateSource, entry: ComponentEntry): string[] {
+  return frameworksOf(template).filter(
+    (name) => componentFiles(entry, frameworkNamed(template, name)) !== undefined,
+  );
 }
