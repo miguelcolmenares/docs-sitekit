@@ -123,9 +123,9 @@ describe("the related components of the pages of this project", () => {
     expect(Object.fromEntries(PAGES.map((page) => [page.name, of(page.name)]))).toEqual({
       button: ["hero:required-by", "cta-band:required-by"],
       "tone-badge": ["item-card:required-by", "hero:required-by"],
-      icon: ["item-card:required-by", "feature-grid:required-by"],
+      icon: ["item-card:required-by", "feature-grid:required-by", "hero:required-by"],
       "section-header": [],
-      hero: ["button:requires", "tone-badge:requires", "command-box:requires"],
+      hero: ["button:requires", "tone-badge:requires", "icon:requires", "command-box:requires"],
       "cta-band": ["button:requires", "command-box:requires"],
       "site-footer": [],
       "item-card": ["tone-badge:requires", "icon:requires"],
