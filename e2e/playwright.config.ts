@@ -12,7 +12,9 @@ const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
 // The site with the Vue flavor, built by verify-package, is served on the one after that.
 const FLAVOR_PORT = PORT + 5;
-// +6 to +8 are for the Svelte flavor, developed in parallel. The site made by `init --framework vue` is on +9.
+// The site with the Svelte flavor is served on the eighth: #143 uses the sixth and #145 the seventh, on their own branches.
+const SVELTE_FLAVOR_PORT = PORT + 8;
+// The site made by `init --framework vue` is on +9.
 const VUE_PORT = PORT + 9;
 
 // The specs that read the main site, at `/widget/` on the first port, and nothing else. The site that `init --framework vue`
@@ -105,6 +107,12 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/vue-repo/site/dist --base /widget/ --port ${VUE_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${VUE_PORT}/widget/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/flavor-svelte-repo/site/dist --base /flavor-svelte/ --port ${SVELTE_FLAVOR_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${SVELTE_FLAVOR_PORT}/flavor-svelte/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

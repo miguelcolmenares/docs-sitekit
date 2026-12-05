@@ -69,11 +69,11 @@ describe("sitekit init, without a flag", () => {
         text: renderTemplateFile(file, identity),
       });
     }
-    // The React site: React files, React packages, no Vue and no flavor in the lock.
+    // The React site: React files, React packages, no Vue or Svelte and no flavor in the lock.
     const paths = tree(join(repo, "site"));
     expect(paths.filter((path) => path.endsWith(".tsx")).length).toBeGreaterThan(20);
     expect(paths).toContain("components.json");
-    expect(paths.filter((path) => path.endsWith(".vue"))).toEqual([]);
+    expect(paths.filter((path) => /\.(vue|svelte)$/.test(path))).toEqual([]);
     expect(paths.filter((path) => path.startsWith("flavors/"))).toEqual([]);
     expect(Object.keys(JSON.parse(text("site/package.json")).dependencies)).toEqual(
       expect.arrayContaining(["react", "react-dom", "@astrojs/react", "radix-ui", "lucide-react"]),
@@ -94,6 +94,8 @@ describe("sitekit init, without a flag", () => {
 describe.each(frameworksOf(template).filter((name) => name !== "react"))(
   "sitekit init --framework %s",
   (name) => {
+    const extension = `.${name}`;
+
     it("makes a site with the files of the flavor and no React: no file, no package, no import", () => {
       const { code, out } = run(["init", "--framework", name]);
       expect(code).toBe(0);
@@ -104,7 +106,7 @@ describe.each(frameworksOf(template).filter((name) => name !== "react"))(
       expect(
         paths.filter((path) => path.startsWith("flavors/") || path.endsWith("flavor.json")),
       ).toEqual([]);
-      expect(paths).toContain("src/presentation/components/site/tone-badge.vue");
+      expect(paths).toContain(`src/presentation/components/site/tone-badge${extension}`);
       const manifest = text("site/package.json");
       for (const react of ["react", "react-dom", "radix-ui", "@astrojs/react", "lucide-react"]) {
         expect(manifest).not.toContain(`"${react}"`);
@@ -112,16 +114,16 @@ describe.each(frameworksOf(template).filter((name) => name !== "react"))(
       expect(manifest).not.toContain("docs-sitekit");
       expect(JSON.parse(manifest).name).toBe("framework-docs");
       expect(JSON.parse(text("site/package-lock.json")).name).toBe("framework-docs");
-      // No file of the site reaches React, from any import, `.astro` and `.vue` included.
+      // No file of the site reaches React, from any import, `.astro`, `.vue` and `.svelte` included.
       const reaching = paths.filter(
         (path) =>
-          /\.(ts|astro|vue|mjs)$/.test(path) &&
+          /\.(ts|astro|vue|svelte|mjs)$/.test(path) &&
           /from\s+["'](react|react-dom(\/[^"']*)?|radix-ui|lucide-react|@astrojs\/react)["']/.test(
             text(`site/${path}`),
           ),
       );
       expect(reaching).toEqual([]);
-      expect(text("site/astro.config.ts")).toMatch(/vue\(\)/);
+      expect(text("site/astro.config.ts")).toContain(`${name}()`);
       expect(text("site/astro.config.ts")).not.toMatch(/react/);
     });
 
@@ -129,7 +131,7 @@ describe.each(frameworksOf(template).filter((name) => name !== "react"))(
       run(["init", "--framework", name]);
       const lock = lockOf();
       expect(lock.flavor).toBe(name);
-      expect(lock.files["src/presentation/components/site/tone-badge.vue"]).toMatch(
+      expect(lock.files[`src/presentation/components/site/tone-badge${extension}`]).toMatch(
         /^[0-9a-f]{64}$/,
       );
       expect(lock.files["package-lock.json"]).toMatch(/^[0-9a-f]{64}$/);
@@ -169,16 +171,19 @@ describe.each(frameworksOf(template).filter((name) => name !== "react"))(
 );
 
 describe("sitekit init --framework, a wrong value", () => {
-  it.each(["svelte", "Vue", ""])("refuses %j with a clear error and writes nothing", (value) => {
-    const before = tree(repo).sort();
-    const { code, err } = run(["init", "--framework", value]);
-    expect(code).toBe(1);
-    expect(err).toContain(`Unknown framework "${value}". Pick one of: react, vue.`);
-    expect(tree(repo).sort()).toEqual(before);
-  });
+  it.each(["angular", "Vue", "Svelte", ""])(
+    "refuses %j with a clear error and writes nothing",
+    (value) => {
+      const before = tree(repo).sort();
+      const { code, err } = run(["init", "--framework", value]);
+      expect(code).toBe(1);
+      expect(err).toContain(`Unknown framework "${value}". Pick one of: react, svelte, vue.`);
+      expect(tree(repo).sort()).toEqual(before);
+    },
+  );
 
   it("is named in the help, with the values", () => {
     const { out } = run(["--help"]);
-    expect(out).toMatch(/--framework react\|vue/);
+    expect(out).toMatch(/--framework react\|vue\|svelte/);
   });
 });

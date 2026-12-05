@@ -35,7 +35,7 @@ export interface CliIo {
 const HELP = `docs-sitekit: documentation sites for GitHub Pages
 
 Usage
-  sitekit init    [--dir site] [--framework react|vue] [--name <text>] [--description <text>] [--force] [--dry-run]
+  sitekit init    [--dir site] [--framework react|vue|svelte] [--name <text>] [--description <text>] [--force] [--dry-run]
   sitekit check   [--dir site] [--dist <folder>]
   sitekit list
   sitekit add <component> [--dir site] [--force]
@@ -44,7 +44,7 @@ Usage
 Options
   --root <folder>   Repository to work on. Defaults to the current folder.
   --dir <folder>    Site folder inside the repository. Defaults to "site".
-  --framework <f>   Framework of the components, for init only: react (the default) or vue.
+  --framework <f>   Framework of the components, for init only: react (the default), vue or svelte.
                     A site keeps its framework: list, add and upgrade read it from the lock.
   -h, --help        Show this help.
   -v, --version     Show the version.

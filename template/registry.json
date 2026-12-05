@@ -22,6 +22,12 @@
             "src/presentation/components/ui/button.vue",
             "src/presentation/components/ui/button.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/button.svelte",
+            "src/presentation/components/ui/button.ts"
+          ]
         }
       }
     },
@@ -66,6 +72,18 @@
             "src/presentation/components/ui/breadcrumb-ellipsis.vue",
             "src/presentation/components/ui/breadcrumb.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/breadcrumb.svelte",
+            "src/presentation/components/ui/breadcrumb-list.svelte",
+            "src/presentation/components/ui/breadcrumb-item.svelte",
+            "src/presentation/components/ui/breadcrumb-link.svelte",
+            "src/presentation/components/ui/breadcrumb-page.svelte",
+            "src/presentation/components/ui/breadcrumb-separator.svelte",
+            "src/presentation/components/ui/breadcrumb-ellipsis.svelte",
+            "src/presentation/components/ui/breadcrumb.ts"
+          ]
         }
       }
     },
@@ -90,6 +108,12 @@
             "src/presentation/components/site/tone-badge.vue",
             "src/presentation/components/site/tone-badge.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/tone-badge.svelte",
+            "src/presentation/components/site/tone-badge.ts"
+          ]
         }
       }
     },
@@ -111,6 +135,12 @@
             "src/presentation/components/site/icon.vue",
             "src/presentation/components/site/icon.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/icon.svelte",
+            "src/presentation/components/site/icon.ts"
+          ]
         }
       }
     },
@@ -123,6 +153,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/section-header.vue",
+            "src/presentation/components/site/section-header.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/section-header.svelte",
             "src/presentation/components/site/section-header.ts"
           ]
         }
@@ -140,6 +176,13 @@
             "src/presentation/components/site/command-box.ts",
             "src/presentation/command-box/copy.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-box.svelte",
+            "src/presentation/components/site/command-box.ts",
+            "src/presentation/command-box/copy.ts"
+          ]
         }
       }
     },
@@ -153,6 +196,13 @@
           "files": [
             "src/presentation/components/site/item-card.vue",
             "src/presentation/components/site/card-grid.vue",
+            "src/presentation/components/site/item-card.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/item-card.svelte",
+            "src/presentation/components/site/card-grid.svelte",
             "src/presentation/components/site/item-card.ts"
           ]
         }
@@ -181,6 +231,12 @@
             "src/presentation/components/site/feature-grid.vue",
             "src/presentation/components/site/feature-grid.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/feature-grid.svelte",
+            "src/presentation/components/site/feature-grid.ts"
+          ]
         }
       }
     },
@@ -193,6 +249,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/stat-row.vue",
+            "src/presentation/components/site/stat-row.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/stat-row.svelte",
             "src/presentation/components/site/stat-row.ts"
           ]
         }
@@ -213,6 +275,13 @@
             "src/presentation/components/site/source-to-html-tabs.ts",
             "src/presentation/source-to-html/tabs.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/source-to-html-tabs.svelte",
+            "src/presentation/components/site/source-to-html-tabs.ts",
+            "src/presentation/source-to-html/tabs.ts"
+          ]
         }
       }
     },
@@ -225,6 +294,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/page-info.vue",
+            "src/presentation/components/site/page-info.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/page-info.svelte",
             "src/presentation/components/site/page-info.ts"
           ]
         }
@@ -245,6 +320,12 @@
             "src/presentation/components/site/side-card.vue",
             "src/presentation/components/site/side-card.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/side-card.svelte",
+            "src/presentation/components/site/side-card.ts"
+          ]
         }
       }
     },
@@ -257,6 +338,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/reference-table.vue",
+            "src/presentation/components/site/reference-table.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/reference-table.svelte",
             "src/presentation/components/site/reference-table.ts"
           ]
         }
@@ -273,6 +360,12 @@
             "src/presentation/components/site/flow-diagram.vue",
             "src/presentation/components/site/flow-diagram.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/flow-diagram.svelte",
+            "src/presentation/components/site/flow-diagram.ts"
+          ]
         }
       }
     },
@@ -285,6 +378,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/command-table.vue",
+            "src/presentation/components/site/command-table.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-table.svelte",
             "src/presentation/components/site/command-table.ts"
           ]
         }
@@ -301,6 +400,12 @@
             "src/presentation/components/site/callout.vue",
             "src/presentation/components/site/callout.ts"
           ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/callout.svelte",
+            "src/presentation/components/site/callout.ts"
+          ]
         }
       }
     },
@@ -313,6 +418,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/breadcrumbs.vue",
+            "src/presentation/components/site/breadcrumbs.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/breadcrumbs.svelte",
             "src/presentation/components/site/breadcrumbs.ts"
           ]
         }
@@ -352,6 +463,12 @@
         "vue": {
           "files": [
             "src/presentation/components/site/site-footer.vue",
+            "src/presentation/components/site/site-footer.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/site-footer.svelte",
             "src/presentation/components/site/site-footer.ts"
           ]
         }

@@ -13,6 +13,9 @@ const specs = Object.fromEntries(PAGES.map((page) => [page.name, page.tables]));
 const vueSpecs = Object.fromEntries(
   PAGES.filter((page) => page.vue).map((page) => [page.name, page.vue!]),
 );
+const svelteSpecs = Object.fromEntries(
+  PAGES.filter((page) => page.svelte).map((page) => [page.name, page.svelte!]),
+);
 
 describe("the generated tables of props", () => {
   it("are the file on disk: a prop added or changed cannot ship without `npm run build:docs`", () => {
@@ -32,9 +35,27 @@ describe("the generated tables of props", () => {
     expect(fresh === onDisk ? "same" : "props.vue.json is out of date").toBe("same");
   });
 
-  it("describe every prop of every component of a page, and every slot of a Vue one", () => {
+  it("of the Svelte components are the file on disk too, props.svelte.json", () => {
+    const fresh = buildComponentProps(TEMPLATE, svelteSpecs);
+    const onDisk = readFileSync(join(TEMPLATE, "src", "examples", "props.svelte.json"), "utf8");
+    expect(fresh === onDisk ? "same" : "props.svelte.json is out of date").toBe("same");
+  });
+
+  it("describe every prop of every component of a page, and every slot of a Vue or Svelte one", () => {
     expect(readProps(TEMPLATE, specs).missing).toEqual([]);
     expect(readProps(TEMPLATE, vueSpecs).missing).toEqual([]);
+    expect(readProps(TEMPLATE, svelteSpecs).missing).toEqual([]);
+  });
+
+  it("have, for a Svelte component, the table of the Vue one: the `children` snippet is the default slot", () => {
+    const vue = readProps(TEMPLATE, vueSpecs).pages["tone-badge"]![0]!.rows;
+    const svelte = readProps(TEMPLATE, svelteSpecs).pages["tone-badge"]![0]!.rows;
+    const slot = svelte.find((row) => row.type === "slot")!;
+    expect(slot.name).toBe("children");
+    expect({ ...slot, name: "default" }).toEqual(vue.find((row) => row.type === "slot"));
+    expect(svelte.filter((row) => row.type !== "slot")).toEqual(
+      vue.filter((row) => row.type !== "slot"),
+    );
   });
 
   it("have, for a Vue component, the same props as the React one, and its slot where React has `children`", () => {
@@ -82,6 +103,24 @@ describe("the generated tables of props", () => {
     const { pages } = readProps(TEMPLATE, vueSpecs);
     for (const page of PAGES.filter((candidate) => candidate.vue)) {
       page.vue!.forEach((spec, at) => {
+        const source = readFileSync(join(TEMPLATE, spec.file), "utf8");
+        for (const row of pages[page.name]![at]!.rows) {
+          if (!row.default || row.default === "required") continue;
+          const escaped = row.default.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          expect({
+            prop: row.name,
+            // `tone = "neutral"` in a destructuring, or `as: heading = "h2"` renamed.
+            agrees: new RegExp(`\\b${row.name}(?::\\s*\\w+)?\\s*=\\s*${escaped}`).test(source),
+          }).toEqual({ prop: row.name, agrees: true });
+        }
+      });
+    }
+  });
+
+  it("read a default of a Svelte component only where its destructuring of `$props()` says it", () => {
+    const { pages } = readProps(TEMPLATE, svelteSpecs);
+    for (const page of PAGES.filter((candidate) => candidate.svelte)) {
+      page.svelte!.forEach((spec, at) => {
         const source = readFileSync(join(TEMPLATE, spec.file), "utf8");
         for (const row of pages[page.name]![at]!.rows) {
           if (!row.default || row.default === "required") continue;
@@ -242,6 +281,59 @@ describe("readProps on a small project", () => {
       ],
     });
     expect(read.missing).toEqual(["src/tone-pill.vue: Slots.badge"]);
+  });
+
+  it("reads the Props of a .svelte file from its script: a prop of the type Snippet is a slot, whose comment is needed too", () => {
+    writeFileSync(
+      join(dir, "src", "tone-pill.svelte"),
+      [
+        '<script lang="ts">',
+        '  import type { Snippet } from "svelte";',
+        "  interface Props {",
+        '    /** The size. @defaultValue "m" */',
+        '    size?: "s" | "m";',
+        "    /** The text. */",
+        "    children: Snippet;",
+        "    badge?: Snippet<[string]>;",
+        "  }",
+        '  const { size = "m", children, badge }: Props = $props();',
+        "</script>",
+        "",
+        "<span class={size}>{@render children()}{@render badge?.(size)}</span>",
+      ].join("\n"),
+    );
+    const read = readProps(dir, spec("tone-pill.svelte", "Props"), options);
+    expect(read.pages["page"]![0]).toEqual({
+      label: "Props of TonePill",
+      rows: [
+        { name: "size", type: "string", text: "The size.", allowed: '"m", "s"', default: '"m"' },
+        { name: "children", type: "slot", text: "The text.", default: "required" },
+        { name: "badge", type: "slot", text: "" },
+      ],
+    });
+    expect(read.missing).toEqual(["src/tone-pill.svelte: Props.badge"]);
+  });
+
+  it("fails on a .svelte file whose Props have a prop with no comment, and on one with no Props", () => {
+    writeFileSync(
+      join(dir, "src", "bare.svelte"),
+      [
+        '<script lang="ts">',
+        "  interface Props {",
+        "    a: string;",
+        "  }",
+        "  const { a }: Props = $props();",
+        "</script>",
+        "<i>{a}</i>",
+      ].join("\n"),
+    );
+    expect(() => buildComponentProps(dir, spec("bare.svelte", "Props"), options)).toThrow(
+      /no description:\n {2}- src\/bare\.svelte: Props\.a\nAdd a TSDoc comment/,
+    );
+    writeFileSync(join(dir, "src", "none.svelte"), "<i></i>\n");
+    expect(() => readProps(dir, spec("none.svelte", "Props"), options)).toThrow(
+      /has no `Props` in its script/,
+    );
   });
 
   it("fails on a .vue file whose Props have a prop with no comment, as it does for a React component", () => {

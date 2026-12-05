@@ -45,6 +45,7 @@ describe("the template that `init` copies", () => {
   it("carries no flavor: `flavors/` is in the package for a site that asks for one, and in no other site", () => {
     expect(paths.filter((path) => path.split("/")[0] === "flavors")).toEqual([]);
     expect(existsSync(join(TEMPLATE, "flavors", "vue", "flavor.json"))).toBe(true);
+    expect(existsSync(join(TEMPLATE, "flavors", "svelte", "flavor.json"))).toBe(true);
     const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
       files: string[];
     };
@@ -52,9 +53,12 @@ describe("the template that `init` copies", () => {
     expect(manifest.files.filter((entry) => entry.includes("flavors"))).toEqual([]);
   });
 
-  it("restores only the React file of an entry that has a Vue version, as before there was one", () => {
+  it("restores only the React file of an entry that has a Vue or a Svelte version, as before there were any", () => {
     const entry = packagedTemplate(TEMPLATE).registry().components["tone-badge"]!;
     expect(entry.flavors?.vue?.files).toContain("src/presentation/components/site/tone-badge.vue");
+    expect(entry.flavors?.svelte?.files).toContain(
+      "src/presentation/components/site/tone-badge.svelte",
+    );
     const result = addComponent(
       { fs: nodeFileSystem, template: packagedTemplate(TEMPLATE), hash: sha256 },
       { siteAbs: dir, name: "tone-badge" },

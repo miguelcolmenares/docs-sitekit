@@ -28,7 +28,7 @@ const flavorSite = (flavor: string) =>
 
 const siteFiles = [
   ...files(join(SRC, "presentation", "components", "site"), /\.(tsx|astro)$/),
-  ...flavorNames.flatMap((flavor) => files(flavorSite(flavor), /\.(vue|astro)$/)),
+  ...flavorNames.flatMap((flavor) => files(flavorSite(flavor), /\.(vue|svelte|astro)$/)),
   ...files(join(SRC, "presentation", "layouts"), /\.astro$/),
   ...files(join(SRC, "pages"), /\.astro$/),
   ...files(join(SRC, "examples"), /\.astro$/),
@@ -36,8 +36,8 @@ const siteFiles = [
 
 /** Every source file of the site and of its flavors that can hold markup, a class or a style. */
 const allSources = [
-  ...files(SRC, /\.(tsx|astro|vue|css)$/),
-  ...files(FLAVORS, /\.(tsx|astro|vue|css)$/),
+  ...files(SRC, /\.(tsx|astro|vue|svelte|css)$/),
+  ...files(FLAVORS, /\.(tsx|astro|vue|svelte|css)$/),
 ];
 
 describe("design rules, enforced", () => {
@@ -59,7 +59,14 @@ describe("design rules, enforced", () => {
   });
 
   it("status colors are chosen only in ToneBadge and Callout", () => {
-    const allowed = new Set(["tone-badge.tsx", "callout.tsx", "tone-badge.vue", "callout.vue"]);
+    const allowed = new Set([
+      "tone-badge.tsx",
+      "callout.tsx",
+      "tone-badge.vue",
+      "callout.vue",
+      "tone-badge.svelte",
+      "callout.svelte",
+    ]);
     const offenders = siteFiles.filter(
       (file) =>
         !allowed.has(file.split("/").pop()!) &&
@@ -80,6 +87,20 @@ describe("design rules, enforced", () => {
       "tone-badge.vue",
     ]);
     expect(vueFiles.length).toBeGreaterThanOrEqual(17);
+  });
+
+  it("the status-color rule reads the `.svelte` files of ToneBadge and Callout, which are the files that choose them", () => {
+    // The same check as for Vue: both files hold status colors, the rule must have both in its list, and no other
+    // Svelte file may hold one.
+    const svelteFiles = siteFiles.filter((file) => file.endsWith(".svelte"));
+    const withStatus = svelteFiles.filter((file) =>
+      /\b(text|bg|border)-(success|warn|danger|destructive)\b/.test(read(file)),
+    );
+    expect(withStatus.map((file) => file.split("/").pop())).toEqual([
+      "callout.svelte",
+      "tone-badge.svelte",
+    ]);
+    expect(svelteFiles.length).toBeGreaterThanOrEqual(17);
   });
 
   it("components take data through props: none imports the site loader or the content", () => {
@@ -181,8 +202,8 @@ describe("design rules, enforced", () => {
     const manifest = read(join(SRC, "..", "package.json"));
     expect(manifest).not.toMatch(/simple-icons|simpleicons|iconify|devicon|svgl/i);
     const sources = [
-      ...files(SRC, /\.(tsx?|astro|vue|css)$/),
-      ...files(FLAVORS, /\.(tsx?|astro|vue|css)$/),
+      ...files(SRC, /\.(tsx?|astro|vue|svelte|css)$/),
+      ...files(FLAVORS, /\.(tsx?|astro|vue|svelte|css)$/),
     ].filter((file) => !file.endsWith("brand-data.ts"));
     const offenders = sources.filter((file) =>
       /from\s+["']simple-icons|cdn\.simpleicons|simpleicons\.org\/icons|cdn\.jsdelivr|unpkg\.com|cdnjs|api\.iconify|raw\.githubusercontent/i.test(

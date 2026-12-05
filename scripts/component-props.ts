@@ -29,8 +29,11 @@ export interface PropsReading {
   missing: string[];
 }
 
-/** The files that are not TypeScript but hold some: `hero.astro` and `tone-badge.vue`. */
-const SINGLE_FILE = /\.(astro|vue)$/;
+/** The files that are not TypeScript but hold some: `hero.astro`, `tone-badge.vue` and `tone-badge.svelte`. */
+const SINGLE_FILE = /\.(astro|vue|svelte)$/;
+
+/** The files whose TypeScript is in `<script>` blocks, and whose components are drawn by a flavor. */
+const SCRIPT_FILE = /\.(vue|svelte)$/;
 
 /** The frontmatter of an `.astro` file as TypeScript, or an empty module when it has none. */
 function frontmatterOf(source: string): string {
@@ -39,8 +42,8 @@ function frontmatterOf(source: string): string {
 }
 
 /**
- * The script of a `.vue` file as TypeScript: the content of its `<script>` and `<script setup>` blocks, one after the
- * other, which is how Vue joins them. The template and the styles are not TypeScript and are left out.
+ * The script of a `.vue` or `.svelte` file as TypeScript: the content of its `<script>`, `<script setup>` and
+ * `<script module>` blocks, one after the other. The template and the styles are not TypeScript and are left out.
  */
 function scriptOf(source: string): string {
   const blocks = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(
@@ -49,11 +52,11 @@ function scriptOf(source: string): string {
   return `${blocks.join("\n")}\nexport {};\n`;
 }
 
-/** The TypeScript that a file holds: the frontmatter of an `.astro` file, or the script of a `.vue` file. */
+/** The TypeScript that a file holds: the frontmatter of an `.astro` file, or the script of a `.vue` or `.svelte` file. */
 const typescriptOf = (file: string, source: string) =>
-  file.endsWith(".vue") ? scriptOf(source) : frontmatterOf(source);
+  SCRIPT_FILE.test(file) ? scriptOf(source) : frontmatterOf(source);
 
-/** A compiler host that reads `hero.astro` as the module `hero.astro.ts`, made of its frontmatter, and a `.vue` file the same way. */
+/** A compiler host that reads `hero.astro` as the module `hero.astro.ts`, made of its frontmatter, and a `.vue` or `.svelte` file the same way. */
 function createHost(options: ts.CompilerOptions): ts.CompilerHost {
   const host = ts.createCompilerHost(options, true);
   const real = (file: string) => file.slice(0, -".ts".length);
@@ -123,7 +126,7 @@ function typeText(type: ts.Type, checker: ts.TypeChecker, location: ts.Node): st
   );
 }
 
-/** The type that a table is about: the first parameter of a component, the `Props` of an `.astro` or `.vue` file, or a declared type. */
+/** The type that a table is about: the first parameter of a component, the `Props` of an `.astro`, `.vue` or `.svelte` file, or a declared type. */
 function subjectOf(
   spec: TableSpec,
   source: ts.SourceFile,
@@ -139,7 +142,7 @@ function subjectOf(
       }
     }
     throw new Error(
-      `${spec.file} has no \`${spec.symbol}\` in its ${spec.file.endsWith(".vue") ? "script" : "frontmatter"}.`,
+      `${spec.file} has no \`${spec.symbol}\` in its ${SCRIPT_FILE.test(spec.file) ? "script" : "frontmatter"}.`,
     );
   }
   const moduleSymbol = checker.getSymbolAtLocation(source);
@@ -196,10 +199,22 @@ export function readProps(
       if (!source) throw new Error(`${spec.file} could not be read.`);
       const { type, location } = subjectOf(spec, source, checker);
       const rows: PropRow[] = [];
+      const snippets: PropRow[] = [];
       for (const symbol of checker.getPropertiesOfType(type)) {
         if (!symbol.declarations?.some(isOwn)) continue;
         const declaration = symbol.valueDeclaration ?? symbol.declarations[0]!;
         const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0;
+        if (spec.file.endsWith(".svelte") && isSnippet(declaration)) {
+          const text = plain(symbol.getDocumentationComment(checker));
+          if (!text) missing.push(`${spec.file}: ${spec.symbol}.${symbol.name}`);
+          snippets.push({
+            name: symbol.name,
+            type: "slot",
+            text,
+            ...(optional ? {} : { default: "required" }),
+          });
+          continue;
+        }
         const propType = checker.getNonNullableType(
           checker.getTypeOfSymbolAtLocation(symbol, declaration),
         );
@@ -221,10 +236,27 @@ export function readProps(
         rows.push(row);
       }
       if (spec.file.endsWith(".vue")) rows.push(...slotRows(source, checker, spec, missing));
+      rows.push(...snippets);
       return { label: labelOf(spec), rows };
     });
   }
   return { pages, missing };
+}
+
+/**
+ * Whether a member of `Props` in a `.svelte` file is a slot: a Svelte 5 component takes the default slot as the prop
+ * `children`, and a named slot `x` as the prop `x`, both of the type `Snippet`. The type is read from the text of the
+ * declaration and not from the compiler, because `svelte` is not installed in the template and the compiler could not
+ * resolve it.
+ */
+function isSnippet(declaration: ts.Declaration): boolean {
+  if (!ts.isPropertySignature(declaration) || !declaration.type) return false;
+  const type = declaration.type;
+  return (
+    ts.isTypeReferenceNode(type) &&
+    ts.isIdentifier(type.typeName) &&
+    type.typeName.text === "Snippet"
+  );
 }
 
 /**
@@ -254,14 +286,14 @@ function slotRows(
 
 /**
  * The name of a table: `Props of StatRow`, `Props of hero` for the `Props` of `hero.astro`, `Props of ToneBadge` for the
- * `Props` of `tone-badge.vue`, `Fields of StatItem`.
+ * `Props` of `tone-badge.vue` or `tone-badge.svelte`, `Fields of StatItem`.
  */
 function labelOf(spec: TableSpec): string {
   if (spec.kind === "fields") return `Fields of ${spec.symbol}`;
   if (spec.symbol !== "Props") return `Props of ${spec.symbol}`;
   const name = basename(spec.file).replace(/\.[a-z]+$/, "");
   const pascal = name.replace(/(^|-)([a-z0-9])/g, (_, __, char: string) => char.toUpperCase());
-  return `Props of ${spec.file.endsWith(".vue") ? pascal : name}`;
+  return `Props of ${SCRIPT_FILE.test(spec.file) ? pascal : name}`;
 }
 
 /**

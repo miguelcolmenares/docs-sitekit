@@ -64,12 +64,13 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
-describe("a site made with the vue flavor", () => {
+describe.each(["vue", "svelte"] as const)("a site made with the %s flavor", (flavor) => {
+  const extension = `.${flavor}`;
   beforeEach(() => {
-    expect(run(["init", "--framework", "vue"]).code).toBe(0);
+    expect(run(["init", "--framework", flavor]).code).toBe(0);
   });
 
-  it("lists the components it can add: the ones with a Vue version, and not the six React primitives", () => {
+  it("lists the components it can add: the ones with a version of the flavor, and not the six React primitives", () => {
     const { code, out } = run(["list"]);
     expect(code).toBe(0);
     const listed = out
@@ -82,10 +83,10 @@ describe("a site made with the vue flavor", () => {
     for (const name of ["badge", "card", "separator", "sheet", "tabs", "tooltip"]) {
       expect(listed).not.toContain(name);
     }
-    const vue = frameworkNamed(template, "vue");
+    const framework = frameworkNamed(template, flavor);
     expect(listed.sort()).toEqual(
       Object.entries(registry.components)
-        .filter(([, entry]) => componentFiles(entry, vue) !== undefined)
+        .filter(([, entry]) => componentFiles(entry, framework) !== undefined)
         .map(([name]) => name)
         .sort(),
     );
@@ -95,7 +96,7 @@ describe("a site made with the vue flavor", () => {
     const before = contents();
     const lockBefore = read(LOCK_FILE);
     const files = [
-      "src/presentation/components/site/tone-badge.vue",
+      `src/presentation/components/site/tone-badge${extension}`,
       "src/presentation/components/site/tone-badge.ts",
     ];
     for (const path of files) rmSync(join(SITE(), path));
@@ -104,18 +105,18 @@ describe("a site made with the vue flavor", () => {
     for (const path of files) expect(out).toContain(`✓ ${path}`);
     expect(contents()).toEqual(before);
     expect(read(LOCK_FILE)).toBe(lockBefore);
-    expect(lockOf().flavor).toBe("vue");
+    expect(lockOf().flavor).toBe(flavor);
     expect(tree(SITE()).filter((path) => path.endsWith(".tsx"))).toEqual([]);
   });
 
   it("restores every component it lists, with its shared files and its swapped ones, byte for byte", () => {
     const before = contents();
-    const vue = frameworkNamed(template, "vue");
+    const framework = frameworkNamed(template, flavor);
     const names = Object.entries(registry.components)
-      .filter(([, entry]) => componentFiles(entry, vue) !== undefined)
+      .filter(([, entry]) => componentFiles(entry, framework) !== undefined)
       .map(([name]) => name);
     for (const name of names) {
-      for (const path of componentFiles(registry.components[name]!, vue)!) {
+      for (const path of componentFiles(registry.components[name]!, framework)!) {
         rmSync(join(SITE(), path), { force: true });
       }
     }
@@ -130,40 +131,42 @@ describe("a site made with the vue flavor", () => {
       "src/presentation/components/ui/button-variants.ts",
     ];
     for (const path of shared) rmSync(join(SITE(), path));
-    rmSync(join(SITE(), "src/presentation/components/site/icon.vue"));
+    rmSync(join(SITE(), `src/presentation/components/site/icon${extension}`));
     expect(run(["add", "icon"]).code).toBe(0);
     expect(run(["add", "button"]).code).toBe(0);
     for (const path of shared) expect(existsSync(join(SITE(), path))).toBe(true);
-    expect(existsSync(join(SITE(), "src/presentation/components/site/icon.vue"))).toBe(true);
+    expect(existsSync(join(SITE(), `src/presentation/components/site/icon${extension}`))).toBe(
+      true,
+    );
   });
 
-  it("writes the Vue copy of a file that the flavor swaps", () => {
+  it("writes the copy of the flavor of a file that the flavor swaps", () => {
     const path = "src/presentation/components/site/site-header.astro";
-    const swapped = template.flavor("vue").files.find((file) => file.path === path)!.content;
+    const swapped = template.flavor(flavor).files.find((file) => file.path === path)!.content;
     expect(swapped).not.toBe(template.files().find((file) => file.path === path)!.content);
     rmSync(join(SITE(), path));
     expect(run(["add", "site-header"]).code).toBe(0);
     expect(read(path)).toBe(swapped);
   });
 
-  it("refuses a component that has no Vue version: an error, nothing written, and it names where it exists", () => {
+  it("refuses a component that has no version in the flavor: an error, nothing written, and it names where it exists", () => {
     const before = contents();
     const { code, err, out } = run(["add", "badge"]);
     expect(code).toBe(1);
     expect(out).toBe("");
-    expect(err).toContain('The component "badge" has no vue version');
+    expect(err).toContain(`The component "badge" has no ${flavor} version`);
     expect(err).toContain("It exists for: react.");
     expect(contents()).toEqual(before);
     expect(existsSync(join(SITE(), "src/presentation/components/ui/badge.tsx"))).toBe(false);
   });
 
   it("keeps a file you edited, as for React, and --force restores the flavor's version", () => {
-    const path = "src/presentation/components/site/tone-badge.vue";
+    const path = `src/presentation/components/site/tone-badge${extension}`;
     const original = read(path);
-    write(path, "<template>mine</template>\n");
+    write(path, "mine\n");
     const kept = run(["add", "tone-badge"]);
     expect(kept.out).toContain(`= ${path} (you changed it, kept`);
-    expect(read(path)).toBe("<template>mine</template>\n");
+    expect(read(path)).toBe("mine\n");
     run(["add", "tone-badge", "--force"]);
     expect(read(path)).toBe(original);
   });
@@ -172,33 +175,33 @@ describe("a site made with the vue flavor", () => {
     const before = contents();
     const { code, out } = run(["upgrade", "--apply"]);
     expect(code).toBe(0);
-    expect(out).toMatch(/^Upgrading site\/ \(vue flavor\) at /);
+    expect(out).toMatch(new RegExp(`^Upgrading site/ \\(${flavor} flavor\\) at `));
     expect(out).toContain("0 replaced, 0 added, 0 kept, 0 to merge");
     expect(contents()).toEqual(before);
     expect(tree(SITE()).filter((path) => path.endsWith(".tsx"))).toEqual([]);
-    expect(lockOf().flavor).toBe("vue");
+    expect(lockOf().flavor).toBe(flavor);
   });
 
   it("takes an older version of a flavor file to the packaged one, and keeps the file you edited", () => {
-    const old = "src/presentation/components/site/callout.vue";
-    const edited = "src/presentation/components/site/stat-row.vue";
+    const old = `src/presentation/components/site/callout${extension}`;
+    const edited = `src/presentation/components/site/stat-row${extension}`;
     const lock = lockOf();
     // A site made by an earlier version: its lock is older, and it holds what that version wrote.
-    write(old, "<template>an older callout</template>\n");
+    write(old, "an older callout\n");
     lock.sitekit = "0.4.2";
-    lock.files[old] = sha256("<template>an older callout</template>\n");
+    lock.files[old] = sha256("an older callout\n");
     write(LOCK_FILE, `${JSON.stringify(lock, null, 2)}\n`);
-    write(edited, "<template>mine</template>\n");
-    const packaged = template.flavor("vue").files.find((file) => file.path === old)!.content;
+    write(edited, "mine\n");
+    const packaged = template.flavor(flavor).files.find((file) => file.path === old)!.content;
     const { code, out } = run(["upgrade", "--apply"]);
     expect(code).toBe(0);
     expect(out).toContain(`site/${old} (replaced)`);
     expect(out).toContain(`site/${edited} (you changed it, the kit did not, kept)`);
     expect(read(old)).toBe(packaged);
-    expect(read(edited)).toBe("<template>mine</template>\n");
+    expect(read(edited)).toBe("mine\n");
     expect(tree(SITE()).filter((path) => path.endsWith(".tsx"))).toEqual([]);
     const after = lockOf();
-    expect(after.flavor).toBe("vue");
+    expect(after.flavor).toBe(flavor);
     expect(after.sitekit).toBe(template.version());
     expect(Object.keys(after)).toEqual(["sitekit", "flavor", "files"]);
   });
@@ -207,7 +210,7 @@ describe("a site made with the vue flavor", () => {
     const before = contents();
     for (const args of [
       ["add", "tone-badge", "--framework", "react"],
-      ["upgrade", "--framework", "vue"],
+      ["upgrade", "--framework", flavor],
       ["list", "--framework", "react"],
     ]) {
       const { code, err } = run(args);
@@ -241,7 +244,7 @@ describe("a site made with React, before flavors", () => {
     expect(lockOf()).not.toHaveProperty("flavor");
   });
 
-  it("upgrades with no change when its lock was written by 0.5.0: same files, no flavor, no Vue file", () => {
+  it("upgrades with no change when its lock was written by 0.5.0: same files, no flavor, no Vue or Svelte file", () => {
     // 0.5.0 wrote a lock with `sitekit` and `files`, and nothing else. Only the version is older here.
     const lock = lockOf();
     expect(Object.keys(lock)).toEqual(["sitekit", "files"]);
@@ -260,19 +263,19 @@ describe("a site made with React, before flavors", () => {
       sitekit: template.version(),
     });
     expect(Object.keys(JSON.parse(lockAfter!))).toEqual(["sitekit", "files"]);
-    expect(tree(SITE()).filter((path) => path.endsWith(".vue"))).toEqual([]);
+    expect(tree(SITE()).filter((path) => /\.(vue|svelte)$/.test(path))).toEqual([]);
   });
 });
 
 describe("a lock that names a flavor the package does not ship", () => {
   it("stops add, upgrade and list with a clear error and writes nothing", () => {
     run(["init", "--framework", "vue"]);
-    write(LOCK_FILE, `${JSON.stringify({ ...lockOf(), flavor: "svelte" }, null, 2)}\n`);
+    write(LOCK_FILE, `${JSON.stringify({ ...lockOf(), flavor: "angular" }, null, 2)}\n`);
     const before = contents();
     for (const args of [["add", "tone-badge", "--force"], ["upgrade", "--apply"], ["list"]]) {
       const { code, err } = run(args);
       expect(code).toBe(1);
-      expect(err).toContain("made with the svelte flavor, which this version of docs-sitekit");
+      expect(err).toContain("made with the angular flavor, which this version of docs-sitekit");
     }
     expect(contents()).toEqual(before);
   });

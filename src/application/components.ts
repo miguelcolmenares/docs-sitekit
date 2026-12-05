@@ -25,7 +25,7 @@ export interface ComponentSummary {
 
 /**
  * List the components of a registry, sorted by name. With the framework of a site, only the components that `add` can
- * write in it: they have a version in it, and so has everything they require. A Vue site does not list `badge`, which
+ * write in it: they have a version in it, and so has everything they require. A site with a flavor does not list `badge`, which
  * is React only. Without a framework, all of them, as for a React site.
  */
 export function listComponents(

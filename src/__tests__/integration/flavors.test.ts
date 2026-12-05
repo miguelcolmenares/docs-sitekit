@@ -36,21 +36,21 @@ const tree = (folder: string, prefix = ""): string[] =>
       return entry.isDirectory() ? tree(folder, path) : [path];
     })
     .sort();
-/** What the flavor should put in a site, read from the registry and from `flavor.json`, which the code under test does not read. */
+/** What a flavor should put in a site, read from the registry and from `flavor.json`, which the code under test does not read. */
 const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, "registry.json"), "utf8")) as {
-  components: Record<string, { flavors?: { vue?: { files: string[] } } }>;
+  components: Record<string, { flavors?: Record<string, { files: string[] }> }>;
 };
-const listed = Object.values(registry.components)
-  .flatMap((entry) => entry.flavors?.vue?.files ?? [])
-  .sort();
-/** The packages the flavor adds over a React site: those of its own manifest that the template's does not have. */
+const listedFor = (flavor: string) =>
+  Object.values(registry.components)
+    .flatMap((entry) => entry.flavors?.[flavor]?.files ?? [])
+    .sort();
+/** The packages a flavor adds over a React site: those of its own manifest that the template's does not have. */
 const readManifest = (path: string) =>
   JSON.parse(readFileSync(path, "utf8")) as { dependencies: Record<string, string> };
-const flavorPackages = Object.keys(
-  readManifest(join(TEMPLATE_ROOT, "flavors", "vue", "package.json")).dependencies,
-)
-  .filter((name) => !(name in readManifest(join(TEMPLATE_ROOT, "package.json")).dependencies))
-  .sort();
+const packagesOf = (flavor: string) =>
+  Object.keys(readManifest(join(TEMPLATE_ROOT, "flavors", flavor, "package.json")).dependencies)
+    .filter((name) => !(name in readManifest(join(TEMPLATE_ROOT, "package.json")).dependencies))
+    .sort();
 const manifest = () =>
   JSON.parse(readFileSync(join(site, "package.json"), "utf8")) as {
     dependencies: Record<string, string>;
@@ -85,27 +85,35 @@ beforeEach(() => {
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
 describe("a site made by init, without a flavor", () => {
-  it("is the site it always was: no flavors folder, no Vue file, no Vue package", () => {
+  it("is the site it always was: no flavors folder, no Vue or Svelte file, no Vue or Svelte package", () => {
     const paths = tree(site);
     expect(paths.filter((path) => path.startsWith("flavors/"))).toEqual([]);
-    expect(paths.filter((path) => /\.vue$/.test(path))).toEqual([]);
+    expect(paths.filter((path) => /\.(vue|svelte)$/.test(path))).toEqual([]);
     expect(Object.keys(manifest().dependencies)).not.toContain("vue");
-    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).not.toMatch(/vue/);
+    expect(Object.keys(manifest().dependencies)).not.toContain("svelte");
+    expect(readFileSync(join(site, "astro.config.ts"), "utf8")).not.toMatch(/vue|svelte/);
   });
 });
 
-describe("applyFlavorOverReact", () => {
+describe.each(["vue", "svelte"] as const)("applyFlavorOverReact, the %s flavor", (flavor) => {
+  const listed = listedFor(flavor);
+  const flavorPackages = packagesOf(flavor);
+  const extension = `.${flavor}`;
+  const majors =
+    flavor === "vue"
+      ? { framework: /^\^3\./, integration: /^\^7\./ }
+      : { framework: /^\^5\./, integration: /^\^9\./ };
   const apply = () =>
     callModule<{ written: string[]; dependencies: string[] }>(
       FLAVORS,
       "applyFlavorOverReact",
-      "vue",
+      flavor,
       site,
       TEMPLATE_ROOT,
     );
 
   it("knows the flavors of the template by the folders in template/flavors", () => {
-    expect(callModule<string[]>(FLAVORS, "flavorNames", TEMPLATE_ROOT)).toEqual(["vue"]);
+    expect(callModule<string[]>(FLAVORS, "flavorNames", TEMPLATE_ROOT)).toEqual(["svelte", "vue"]);
   });
 
   it("copies the files of the flavor over the site, and not flavor.json", () => {
@@ -113,16 +121,16 @@ describe("applyFlavorOverReact", () => {
     const { written } = apply();
     // The config replaces the site's own, and every file that the registry lists for the flavor is new in the site.
     expect([...written].sort()).toEqual(["astro.config.ts", ...listed].sort());
-    expect(listed).toContain("src/presentation/components/site/tone-badge.vue");
+    expect(listed).toContain(`src/presentation/components/site/tone-badge${extension}`);
     expect(tree(site).filter((path) => !before.includes(path))).toEqual(listed);
     for (const path of written.filter((file) => file !== "astro.config.ts")) {
       expect(readFileSync(join(site, path), "utf8")).toBe(
-        readFileSync(join(TEMPLATE_ROOT, "flavors", "vue", path), "utf8"),
+        readFileSync(join(TEMPLATE_ROOT, "flavors", flavor, path), "utf8"),
       );
     }
     // The config is the one of the flavor with React back in, because this site has both.
     expect(readFileSync(join(site, "astro.config.ts"), "utf8")).toMatch(
-      /integrations: \[react\(\), vue\(\), sitemap\(\)/,
+      new RegExp(`integrations: \\[react\\(\\), ${flavor}\\(\\), sitemap\\(\\)`),
     );
     expect(existsSync(join(site, "flavor.json"))).toBe(false);
   });
@@ -143,12 +151,14 @@ describe("applyFlavorOverReact", () => {
   it("adds the packages of the flavor to the dependencies, in order, and keeps every other one", () => {
     const before = manifest().dependencies;
     expect(apply().dependencies).toEqual(flavorPackages);
-    expect(flavorPackages).toEqual(expect.arrayContaining(["vue", "@astrojs/vue", "@lucide/vue"]));
+    expect(flavorPackages).toEqual(
+      expect.arrayContaining([flavor, `@astrojs/${flavor}`, `@lucide/${flavor}`]),
+    );
     const after = manifest().dependencies;
     expect(Object.keys(after)).toEqual(Object.keys(after).sort());
-    expect(after["vue"]).toMatch(/^\^3\./);
-    expect(after["@astrojs/vue"]).toMatch(/^\^7\./);
-    expect(after["@lucide/vue"]).toMatch(/^\^1\./);
+    expect(after[flavor]).toMatch(majors.framework);
+    expect(after[`@astrojs/${flavor}`]).toMatch(majors.integration);
+    expect(after[`@lucide/${flavor}`]).toMatch(/^\^1\./);
     for (const [name, range] of Object.entries(before)) expect(after[name]).toBe(range);
     expect(Object.keys(after).length).toBe(Object.keys(before).length + flavorPackages.length);
   });
@@ -171,13 +181,19 @@ describe("applyFlavorOverReact", () => {
 
   it("says which flavors there are when the name is wrong", () => {
     expect(() =>
-      callModule(FLAVORS, "applyFlavorOverReact", "svelte", site, TEMPLATE_ROOT),
-    ).toThrow(/There is no flavor "svelte"\. The flavors are: vue\./);
+      callModule(FLAVORS, "applyFlavorOverReact", "angular", site, TEMPLATE_ROOT),
+    ).toThrow(/There is no flavor "angular"\. The flavors are: svelte, vue\./);
   });
 
   it("takes a fixture of the e2e that applies on top of it: a diff of ItemCard and a page", () => {
     apply();
-    const written = callModule<string[]>(RECIPES, "applyRecipe", "vue-tone-badge", repo, FIXTURES);
+    const written = callModule<string[]>(
+      RECIPES,
+      "applyRecipe",
+      `${flavor}-tone-badge`,
+      repo,
+      FIXTURES,
+    );
     expect(written.sort()).toEqual(["item-card", "site/src/pages/flavor-tone-badge.astro"]);
     expect(
       readFileSync(join(site, "src/presentation/components/site/item-card.tsx"), "utf8"),
@@ -187,7 +203,13 @@ describe("applyFlavorOverReact", () => {
 
   it("takes the fixture of batch A too: the React files that import Icon name the React file, and a page shows both", () => {
     apply();
-    const written = callModule<string[]>(RECIPES, "applyRecipe", "vue-batch-a", repo, FIXTURES);
+    const written = callModule<string[]>(
+      RECIPES,
+      "applyRecipe",
+      `${flavor}-batch-a`,
+      repo,
+      FIXTURES,
+    );
     expect(written.sort()).toEqual([
       "react-files-that-import-icon",
       "site/src/pages/flavor-batch-a.astro",
@@ -202,7 +224,13 @@ describe("applyFlavorOverReact", () => {
 
   it("takes the fixture of batch B too: breadcrumbs.tsx names the React primitive, and a page shows both", () => {
     apply();
-    const written = callModule<string[]>(RECIPES, "applyRecipe", "vue-batch-b", repo, FIXTURES);
+    const written = callModule<string[]>(
+      RECIPES,
+      "applyRecipe",
+      `${flavor}-batch-b`,
+      repo,
+      FIXTURES,
+    );
     expect(written.sort()).toEqual([
       "react-files-that-import-breadcrumb",
       "site/src/pages/flavor-batch-b.astro",
@@ -216,10 +244,10 @@ describe("applyFlavorOverReact", () => {
   it("puts every file of batch B in the site, the `ui` folder included", () => {
     const { written } = apply();
     for (const path of [
-      "src/presentation/components/ui/button.vue",
-      "src/presentation/components/ui/breadcrumb-list.vue",
-      "src/presentation/components/site/card-grid.vue",
-      "src/presentation/components/site/side-card.vue",
+      `src/presentation/components/ui/button${extension}`,
+      `src/presentation/components/ui/breadcrumb-list${extension}`,
+      `src/presentation/components/site/card-grid${extension}`,
+      `src/presentation/components/site/side-card${extension}`,
     ]) {
       expect(written).toContain(path);
       expect(existsSync(join(site, path))).toBe(true);

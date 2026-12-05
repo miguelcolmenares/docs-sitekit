@@ -37,11 +37,18 @@ export interface PageSpec {
    * component that has a Vue version lists them. They are built into `props.vue.json`, next to `props.json`.
    */
   vue?: readonly TableSpec[];
+  /**
+   * The tables of the same component written in Svelte, read from its `.svelte` file in `template/flavors/svelte/`,
+   * where a prop of the type `Snippet` is a slot. They are built into `props.svelte.json`.
+   */
+  svelte?: readonly TableSpec[];
 }
 
 const SITE = "src/presentation/components/site";
 const VUE_SITE = "flavors/vue/src/presentation/components/site";
+const SVELTE_SITE = "flavors/svelte/src/presentation/components/site";
 const VUE_UI = "flavors/vue/src/presentation/components/ui";
+const SVELTE_UI = "flavors/svelte/src/presentation/components/ui";
 const props = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "props" });
 const fields = (file: string, symbol: string): TableSpec => ({ file, symbol, kind: "fields" });
 
@@ -55,6 +62,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Button",
     tables: [props("src/presentation/components/ui/button.tsx", "Button")],
     vue: [props(`${VUE_UI}/button.vue`, "Props")],
+    svelte: [props(`${SVELTE_UI}/button.svelte`, "Props")],
     variants: [
       {
         id: "variants",
@@ -83,6 +91,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "ToneBadge",
     tables: [props(`${SITE}/tone-badge.tsx`, "ToneBadge")],
     vue: [props(`${VUE_SITE}/tone-badge.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/tone-badge.svelte`, "Props")],
     variants: [
       {
         id: "tones",
@@ -101,6 +110,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Icon",
     tables: [props(`${SITE}/icon.tsx`, "Icon")],
     vue: [props(`${VUE_SITE}/icon.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/icon.svelte`, "Props")],
     variants: [
       {
         id: "brand",
@@ -124,6 +134,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "SectionHeader",
     tables: [props(`${SITE}/section-header.tsx`, "SectionHeader")],
     vue: [props(`${VUE_SITE}/section-header.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/section-header.svelte`, "Props")],
     variants: [
       {
         id: "page-heading",
@@ -172,6 +183,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/site-footer.vue`, "Props"),
       fields(`${VUE_SITE}/site-footer.vue`, "FooterColumn"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/site-footer.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/site-footer.svelte`, "FooterColumn"),
+    ],
     variants: [
       {
         id: "minimal",
@@ -188,6 +203,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/item-card.tsx`, "CardGrid"),
     ],
     vue: [props(`${VUE_SITE}/item-card.vue`, "Props"), props(`${VUE_SITE}/card-grid.vue`, "Props")],
+    svelte: [
+      props(`${SVELTE_SITE}/item-card.svelte`, "Props"),
+      props(`${SVELTE_SITE}/card-grid.svelte`, "Props"),
+    ],
     variants: [
       {
         id: "badge",
@@ -212,6 +231,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/feature-grid.vue`, "Props"),
       fields(`${VUE_SITE}/feature-grid.vue`, "FeatureItem"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/feature-grid.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/feature-grid.svelte`, "FeatureItem"),
+    ],
     variants: [
       {
         id: "brand-icon",
@@ -227,6 +250,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/stat-row.vue`, "Props"),
       fields(`${VUE_SITE}/stat-row.vue`, "StatItem"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/stat-row.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/stat-row.svelte`, "StatItem"),
     ],
     variants: [
       {
@@ -254,6 +281,7 @@ export const PAGES: readonly PageSpec[] = [
       props(`${SITE}/source-to-html-tabs.tsx`, "SourceToHtmlTabs"),
     ],
     vue: [props(`${VUE_SITE}/source-to-html-tabs.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/source-to-html-tabs.svelte`, "Props")],
     variants: [],
   },
   {
@@ -266,6 +294,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/flow-diagram.vue`, "Props"),
       fields(`${VUE_SITE}/flow-diagram.vue`, "FlowStep"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/flow-diagram.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/flow-diagram.svelte`, "FlowStep"),
     ],
     variants: [
       {
@@ -280,6 +312,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Callout",
     tables: [props(`${SITE}/callout.tsx`, "Callout")],
     vue: [props(`${VUE_SITE}/callout.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/callout.svelte`, "Props")],
     variants: [
       {
         id: "kinds",
@@ -302,6 +335,11 @@ export const PAGES: readonly PageSpec[] = [
       fields(`${VUE_SITE}/side-card.vue`, "SideCardRow"),
       fields(`${VUE_SITE}/side-card.vue`, "SideCardLink"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/side-card.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/side-card.svelte`, "SideCardRow"),
+      fields(`${SVELTE_SITE}/side-card.svelte`, "SideCardLink"),
+    ],
     variants: [],
   },
   {
@@ -314,6 +352,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/reference-table.vue`, "Props"),
       fields(`${VUE_SITE}/reference-table.vue`, "ReferenceRow"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/reference-table.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/reference-table.svelte`, "ReferenceRow"),
     ],
     variants: [
       {
@@ -334,6 +376,10 @@ export const PAGES: readonly PageSpec[] = [
       props(`${VUE_SITE}/command-table.vue`, "Props"),
       fields(`${VUE_SITE}/command-table.vue`, "CommandRow"),
     ],
+    svelte: [
+      props(`${SVELTE_SITE}/command-table.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/command-table.svelte`, "CommandRow"),
+    ],
     variants: [
       {
         id: "with-notes",
@@ -347,6 +393,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "CommandBox",
     tables: [props(`${SITE}/command-box.tsx`, "CommandBox")],
     vue: [props(`${VUE_SITE}/command-box.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/command-box.svelte`, "Props")],
     variants: [
       {
         id: "label",
@@ -360,6 +407,7 @@ export const PAGES: readonly PageSpec[] = [
     title: "Breadcrumbs",
     tables: [props(`${SITE}/breadcrumbs.tsx`, "Breadcrumbs")],
     vue: [props(`${VUE_SITE}/breadcrumbs.vue`, "Props")],
+    svelte: [props(`${SVELTE_SITE}/breadcrumbs.svelte`, "Props")],
     variants: [
       {
         id: "current-only",
@@ -384,6 +432,10 @@ export const PAGES: readonly PageSpec[] = [
     vue: [
       props(`${VUE_SITE}/page-info.vue`, "Props"),
       fields(`${VUE_SITE}/page-info.vue`, "PageUpdated"),
+    ],
+    svelte: [
+      props(`${SVELTE_SITE}/page-info.svelte`, "Props"),
+      fields(`${SVELTE_SITE}/page-info.svelte`, "PageUpdated"),
     ],
     variants: [
       {
