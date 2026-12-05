@@ -61,6 +61,29 @@ describe("readCustomBrands", () => {
     );
   });
 
+  it("reads the logo of the icon of a group, and fails when its file is missing", () => {
+    const withGroup = (icon: string) =>
+      parseSiteConfig({
+        site: { name: "Demo", description: "A demo", url: "https://me.github.io" },
+        hero: { title: "Demo", lede: "Lede", primary: { label: "Start", href: "/docs/" } },
+        collections: [
+          {
+            id: "docs",
+            label: "Docs",
+            dir: "../docs",
+            groups: [{ name: "Start", icon, items: ["a"] }],
+          },
+        ],
+      });
+    add("mark.svg", SVG);
+    expect(readCustomBrands(dir, withGroup("brand:custom/mark"))).toEqual({
+      "brand:custom/mark": { viewBox: "0 0 10 10", paths: [{ d: "M0 0h10v10H0z" }] },
+    });
+    expect(() => readCustomBrands(dir, withGroup("brand:custom/mrk"))).toThrow(
+      /"brand:custom\/mrk" has no file: add brands\/mrk\.svg.*Files there now: mark\./,
+    );
+  });
+
   it("says when the folder does not exist", () => {
     expect(() => readCustomBrands(dir, config("brand:custom/acme"))).toThrow(
       /does not have any \.svg file yet/,

@@ -91,7 +91,7 @@
     "item-card": {
       "description": "ItemCard and CardGrid for catalogs.",
       "files": ["src/presentation/components/site/item-card.tsx"],
-      "requires": ["cn", "tone-badge"],
+      "requires": ["cn", "icon", "tone-badge"],
       "example": "src/examples/item-card"
     },
     "catalog-filter": {

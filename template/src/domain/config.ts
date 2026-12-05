@@ -80,6 +80,11 @@ const tone = z.enum(["neutral", "brand", "success", "warn"]);
 const group = z.strictObject({
   name: z.string().min(1).describe("The heading of the group."),
   tone: tone.default("neutral").describe("The tone of the badge on the cards of the group."),
+  icon: iconName
+    .optional()
+    .describe(
+      "The icon of the tile on the cards of the group: a lucide icon, `brand:<slug>` for a logo that ships, or `brand:custom/<name>` for your own logo in the `brands` folder. Without it the cards of the group show `file-text`.",
+    ),
   /** Slugs of the pages in the group, in the order they appear. */
   items: z
     .array(z.string().min(1))

@@ -91,11 +91,13 @@
         {
           "name": "Start",
           "tone": "brand",
+          "icon": "rocket",
           "items": ["getting-started", "configuration", "upgrading"]
         },
         {
           "name": "Options by topic",
           "tone": "brand",
+          "icon": "sliders-horizontal",
           "items": [
             "options",
             "options-identity",
@@ -111,6 +113,7 @@
         {
           "name": "Extending your site",
           "tone": "success",
+          "icon": "puzzle",
           "items": [
             "extending",
             "extend-tool-page",
@@ -125,6 +128,7 @@
         {
           "name": "Design system",
           "tone": "neutral",
+          "icon": "palette",
           "items": [
             "components",
             "brand-logos",
@@ -137,6 +141,7 @@
         {
           "name": "Content",
           "tone": "success",
+          "icon": "file-text",
           "items": [
             "content",
             "callouts",
@@ -158,16 +163,19 @@
         {
           "name": "Foundation",
           "tone": "neutral",
+          "icon": "shapes",
           "items": ["button", "tone-badge", "icon"]
         },
         {
           "name": "Layout",
           "tone": "brand",
+          "icon": "layout-template",
           "items": ["section-header", "hero", "cta-band", "site-footer"]
         },
         {
           "name": "Content",
           "tone": "success",
+          "icon": "layout-grid",
           "items": [
             "item-card",
             "feature-grid",
@@ -181,11 +189,13 @@
         {
           "name": "Reference and commands",
           "tone": "warn",
+          "icon": "terminal",
           "items": ["reference-table", "command-table", "command-box"]
         },
         {
           "name": "Navigation and page",
           "tone": "neutral",
+          "icon": "compass",
           "items": ["breadcrumbs", "catalog-filter", "page-info"]
         }
       ]

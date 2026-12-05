@@ -300,6 +300,16 @@
           "name": "hint",
           "type": "string",
           "text": "A short text at the foot of the card, before the arrow."
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "text": "An icon for the tile at the left of the text: a lucide icon in kebab-case, brand:<slug> or brand:custom/<name>. It is decoration, so it is hidden from assistive technology. With an icon, the description is cut to two lines on screen (the whole text stays in the page), and without a hint the card has no foot row, only the arrow at the end of the title."
+        },
+        {
+          "name": "brands",
+          "type": "Record<string, BrandGlyph>",
+          "text": "The custom logos of the site, by icon value, for an icon such as brand:custom/my-logo. The page passes them in: the component reads no files."
         }
       ]
     },
@@ -311,6 +321,13 @@
           "type": "string | number | bigint | boolean | React.ReactElement<unknown, string | React.JSXElementConstructor<any>> | Iterable<React.ReactNode> | React.ReactPortal | Promise<AwaitedReactNode>",
           "text": "The cards of the grid.",
           "default": "required"
+        },
+        {
+          "name": "tiles",
+          "type": "boolean",
+          "text": "Set it when the cards have an icon tile. They need more width for the text, so the grid has two columns from md and three only from 2xl (1536 px), not from lg: at 1280 px three columns cut the descriptions.",
+          "allowed": "true, false",
+          "default": "false"
         },
         {
           "name": "className",

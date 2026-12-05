@@ -155,6 +155,25 @@ describe("the icon in the config", () => {
     expect(configIcons(config)).toEqual(["brand:npm", "brand:custom/store"]);
   });
 
+  it("lists the icons of the groups after the footer links", () => {
+    const config = parseSiteConfig({
+      ...withIcon("brand:npm"),
+      footer: { links: [{ label: "Store", href: "https://example.com", icon: "brand:github" }] },
+      collections: [
+        {
+          id: "docs",
+          label: "Docs",
+          dir: "../docs",
+          groups: [
+            { name: "Start", icon: "brand:custom/mark", items: ["a"] },
+            { name: "Plain", items: ["b"] },
+          ],
+        },
+      ],
+    });
+    expect(configIcons(config)).toEqual(["brand:npm", "brand:github", "brand:custom/mark"]);
+  });
+
   it("has a message for every shape, none of them empty", () => {
     expect(iconProblem("brand:github")).toBeUndefined();
     expect(iconProblem("brand:custom/ok")).toBeUndefined();
@@ -318,5 +337,46 @@ describe("parseCustomSvg", () => {
   ])("refuses %s, and names the file", (_name, source, message) => {
     expect(() => parseCustomSvg(source, "brands/acme.svg")).toThrow(message);
     expect(() => parseCustomSvg(source, "brands/acme.svg")).toThrow(/^brands\/acme\.svg: /);
+  });
+});
+
+describe("the icon of a group", () => {
+  const withGroupIcon = (icon: string) =>
+    parseSiteConfig({
+      ...valid,
+      collections: [
+        {
+          id: "docs",
+          label: "Docs",
+          dir: "../docs",
+          groups: [{ name: "Start", icon, items: ["a"] }],
+        },
+      ],
+    });
+
+  it.each(["rocket", "brand:github", "brand:custom/mark"])("accepts %s", (icon) => {
+    expect(withGroupIcon(icon).collections[0]?.groups[0]?.icon).toBe(icon);
+  });
+
+  it("is optional", () => {
+    const config = parseSiteConfig({
+      ...valid,
+      collections: [
+        { id: "docs", label: "Docs", dir: "../docs", groups: [{ name: "S", items: ["a"] }] },
+      ],
+    });
+    expect(config.collections[0]?.groups[0]?.icon).toBeUndefined();
+  });
+
+  it("fails an unknown brand with the path of the key and the closest brands, as a footer icon does", () => {
+    expect(() => withGroupIcon("brand:nextjs")).toThrow(
+      /collections\.0\.groups\.0\.icon: Unknown brand "nextjs"\. Did you mean brand:nextdotjs/,
+    );
+  });
+
+  it("fails a value that is no icon name", () => {
+    expect(() => withGroupIcon("Not An Icon")).toThrow(
+      /collections\.0\.groups\.0\.icon.*is not an icon name/,
+    );
   });
 });

@@ -130,6 +130,7 @@ Where the repository is, relative to the site folder.
 | `collections[].groups` | array of object | `[]` | - | Headings that sort the pages of the collection. When there is any group, every page must be in one. |
 | `collections[].groups[].name` | string | required | any | The heading of the group. |
 | `collections[].groups[].tone` | string | `"neutral"` | `"neutral"`, `"brand"`, `"success"`, `"warn"` | The tone of the badge on the cards of the group. |
+| `collections[].groups[].icon` | string | none | any | The icon of the tile on the cards of the group: a lucide icon, `brand:<slug>` for a logo that ships, or `brand:custom/<name>` for your own logo in the `brands` folder. Without it the cards of the group show `file-text`. |
 | `collections[].groups[].items` | array of string | required | at least 1 item | Slugs of the pages in the group, in the order they appear. |
 
 ## deploy

@@ -174,6 +174,11 @@ export const PAGES: readonly PageSpec[] = [
     ],
     variants: [
       {
+        id: "icon",
+        title: "With an icon tile",
+        text: "A square tile at the left of the text, with a lucide icon or a brand logo. The description is cut to two lines, so the cards of a row have the same height.",
+      },
+      {
         id: "badge",
         title: "With a badge",
         text: "A tone badge over the title, to say what kind of page the card leads to.",

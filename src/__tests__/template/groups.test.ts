@@ -23,6 +23,17 @@ describe("applyGroups", () => {
     ]);
   });
 
+  it("copies the icon of a group to its pages, and leaves the key out when the group has none", () => {
+    const [withIcon, without] = applyGroups(
+      pages("a", "b"),
+      [{ ...group("First", ["a"]), icon: "rocket" }, group("Second", ["b"])],
+      "Docs",
+    );
+    expect(withIcon!.group).toEqual({ name: "First", tone: "neutral", icon: "rocket" });
+    expect(without!.group).toEqual({ name: "Second", tone: "neutral" });
+    expect("icon" in without!.group).toBe(false);
+  });
+
   it("fails on a page that is in no group, and says how to fix it", () => {
     expect(() => applyGroups(pages("a", "new-page"), [group("G", ["a"])], "Docs")).toThrow(
       /new-page is in no group of Docs.*Add it to a group/,
