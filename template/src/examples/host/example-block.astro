@@ -15,12 +15,16 @@ const { id, label, codeHtml } = Astro.props;
 
 const tab =
   "inline-flex min-h-11 items-center border-b-2 border-transparent px-4 text-sm font-medium text-fg-muted transition-colors hover:text-fg-bright aria-selected:border-brand-strong aria-selected:text-fg-bright";
+
+const more =
+  "inline-flex min-h-11 w-full items-center justify-center px-4 text-sm font-medium text-fg-muted transition-colors hover:text-fg-bright focus-visible:-outline-offset-2";
 ---
 
 {/*
   The preview and the code are two panels. Without JavaScript the bar is hidden and both panels are shown, one after
   the other. The script right after the block shows the bar and hides the code before the first paint, and
-  example-tabs.ts, loaded once by the page, wires the tabs and the theme switch.
+  example-tabs.ts, loaded once by the page, wires the tabs and the theme switch. A long file is collapsed by
+  example-collapse.ts, which is also what shows the button under the code.
 */}
 <div data-example class="min-w-0 overflow-hidden rounded-lg border border-border">
   <div data-example-bar hidden class="flex flex-wrap items-center justify-between gap-x-4 border-b border-border bg-surface-2 px-2">
@@ -48,7 +52,13 @@ const tab =
       <slot />
     </div>
   </div>
-  <div role="tabpanel" id={`${id}-panel-code`} aria-label="Code" data-example-panel="code" class="prose-site border-t border-border [[data-example-bar]:not([hidden])~&]:border-t-0 [&_.code-block]:m-0 [&_.code-block]:rounded-none [&_.code-block]:border-0" set:html={codeHtml} />
+  <div role="tabpanel" id={`${id}-panel-code`} aria-label="Code" data-example-panel="code" class="prose-site border-t border-border [[data-example-bar]:not([hidden])~&]:border-t-0 [&_.code-block]:m-0 [&_.code-block]:rounded-none [&_.code-block]:border-0">
+    <div id={`${id}-code`} data-example-code set:html={codeHtml} />
+    {/* The button of a long file. It is hidden here, and example-collapse.ts shows it where it collapsed the code. */}
+    <div data-example-more hidden class="border-t border-border bg-surface-2">
+      <button type="button" data-example-expand aria-expanded="true" aria-controls={`${id}-code`} class={more}>Collapse code</button>
+    </div>
+  </div>
 </div>
 <script is:inline>
   (function () {

@@ -1020,6 +1020,275 @@ test.describe("the anatomy of a component", () => {
   });
 });
 
+test.describe("the long code panel", () => {
+  // A file collapses when the limit of the style (20 lines and a peek of the next one) hides two lines or more. In the type
+  // size of the code that is 23 lines or more. `site-footer` has 28, so it collapses; `button` has 14, so it stays whole.
+  const LONG = "site-footer";
+  const SHORT = "button";
+  const COLLAPSES_FROM = 23;
+  const lineCount = (name: string, id: string) =>
+    exampleText(name, id).replace(/\n$/, "").split("\n").length;
+  const wrapper = (block: Locator) => block.locator("[data-example-code]");
+  const more = (block: Locator) => block.locator("[data-example-more]");
+  const toggle = (block: Locator) =>
+    block.getByRole("button", { name: /^(Expand|Collapse) code$/ });
+  /** Open the code tab of the first block and wait for the script to decide: the panel is measured when it shows. */
+  async function openCode(page: Page, name: string, state?: "collapsed") {
+    await page.goto(url(name));
+    const block = blocks(page).first();
+    await tab(block, "Code").click();
+    if (state) await expect(wrapper(block)).toHaveAttribute("data-collapse", state);
+    return block;
+  }
+  /** What the visitor sees of the code, the fade and the copy button, in pixels of the page. */
+  const geometry = (block: Locator) =>
+    block.evaluate((node) => {
+      const pre = node.querySelector<HTMLElement>("[data-example-code] pre")!;
+      const codeBlock = node.querySelector<HTMLElement>("[data-example-code] .code-block")!;
+      const fade = getComputedStyle(codeBlock, "::after");
+      const box = codeBlock.getBoundingClientRect();
+      const copy = node.querySelector<HTMLElement>(".copy-code")!.getBoundingClientRect();
+      const fadeHeight = fade.content === "none" ? 0 : parseFloat(fade.height);
+      const bar = pre.offsetHeight - pre.clientHeight;
+      return {
+        shown: pre.clientHeight,
+        whole: pre.scrollHeight,
+        fadeHeight,
+        // The fade stands on the scrollbar, if there is one, so its top is the bottom of the block minus both.
+        fadeTop: box.bottom - bar - fadeHeight,
+        copyBottom: copy.bottom,
+        copyHeight: copy.height,
+        copyTop: copy.top,
+        blockTop: box.top,
+        overflowX: getComputedStyle(pre).overflowX,
+        overflowY: getComputedStyle(pre).overflowY,
+        tabindex: pre.getAttribute("tabindex"),
+      };
+    });
+
+  test("collapses a long file with a fade and Expand code, tied to the code it controls", async ({
+    page,
+  }) => {
+    const block = await openCode(page, LONG, "collapsed");
+    const button = toggle(block);
+    await expect(button).toHaveText("Expand code");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toHaveAttribute("type", "button");
+    const controls = await button.getAttribute("aria-controls");
+    await expect(wrapper(block)).toHaveAttribute("id", controls!);
+    await expect(block.locator(`#${controls} pre`)).toHaveCount(1);
+    const seen = await geometry(block);
+    expect(seen.shown).toBeLessThan(seen.whole);
+    expect(seen.fadeHeight).toBeGreaterThan(0);
+    // The panel still scrolls sideways, and a scrollable region has a tabindex in the HTML.
+    expect(seen.overflowX).toBe("auto");
+    expect(seen.overflowY).toBe("hidden");
+    expect(seen.tabindex).toBe("0");
+    // The text under the fade is in the page: nothing hides it from a screen reader.
+    expect(await block.locator("[data-example-code] [aria-hidden]").count()).toBe(
+      await block.locator("[data-example-code] svg[aria-hidden]").count(),
+    );
+    expect(await wrapper(block).getAttribute("aria-hidden")).toBeNull();
+  });
+
+  test("shows the whole file after a click, says Collapse code, and goes back", async ({
+    page,
+  }) => {
+    const block = await openCode(page, LONG, "collapsed");
+    const button = toggle(block);
+    await button.click();
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "expanded");
+    await expect(button).toHaveText("Collapse code");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    const open = await geometry(block);
+    expect(open.shown).toBe(open.whole);
+    expect(open.fadeHeight).toBe(0);
+    await button.click();
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "collapsed");
+    await expect(button).toHaveText("Expand code");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("works with the keyboard: Enter and Space, with the focus ring of the site", async ({
+    page,
+  }) => {
+    const block = await openCode(page, LONG, "collapsed");
+    const button = toggle(block);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    const ring = await button.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    });
+    expect(ring.style).not.toBe("none");
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+  });
+
+  test("leaves a short file whole, with no fade and no button", async ({ page }) => {
+    const block = await openCode(page, SHORT);
+    await expect(wrapper(block)).not.toHaveAttribute("data-collapse");
+    await expect(more(block)).toBeHidden();
+    await expect(toggle(block)).toHaveCount(0);
+    const seen = await geometry(block);
+    expect(seen.shown).toBe(seen.whole);
+    expect(seen.fadeHeight).toBe(0);
+  });
+
+  test("collapses exactly the examples that are 23 lines or more, in every page and variant", async ({
+    page,
+  }) => {
+    for (const spec of PAGES) {
+      await page.goto(url(spec.name));
+      const ids = ["example", ...spec.variants.map((variant) => variant.id)];
+      for (let at = 0; at < ids.length; at += 1) {
+        const block = blocks(page).nth(at);
+        await tab(block, "Code").click();
+        const long = lineCount(spec.name, ids[at]!) >= COLLAPSES_FROM;
+        if (long) await expect(wrapper(block)).toHaveAttribute("data-collapse", "collapsed");
+        else {
+          // The measure runs before the next paint: wait for it, then check it left the block whole.
+          await page.evaluate(
+            () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+          );
+          await expect(wrapper(block)).not.toHaveAttribute("data-collapse");
+        }
+        expect(await toggle(block).count(), `${spec.name}/${ids[at]}`).toBe(long ? 1 : 0);
+      }
+    }
+  });
+
+  test("copies the whole file, collapsed or not", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const block = await openCode(page, LONG, "collapsed");
+    const expected = exampleText(LONG, "example").replace(/\n$/, "");
+    const copy = block.getByRole("button", { name: "Copy code" });
+    await copy.click();
+    await expect(block.locator(".code-status")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+    await toggle(block).click();
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "expanded");
+    await page.evaluate(() => navigator.clipboard.writeText("not the file"));
+    await copy.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  });
+
+  test("shows the whole file and no button without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${OWN}${url(LONG)}`);
+    const block = blocks(page).first();
+    await expect(wrapper(block)).not.toHaveAttribute("data-collapse");
+    await expect(more(block)).toBeHidden();
+    await expect(toggle(block)).toHaveCount(0);
+    const seen = await geometry(block);
+    expect(seen.shown).toBe(seen.whole);
+    expect(seen.fadeHeight).toBe(0);
+    await context.close();
+  });
+
+  for (const width of [320, 360, 390, 1280]) {
+    test(`at ${width}px: no page scroll, the fade clear of the copy button, the sideways scroll by keyboard, a 44 px button`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const block = await openCode(page, LONG, "collapsed");
+      const seen = await geometry(block);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      // The copy button is at the top and the fade at the bottom, with the lines of the code between them.
+      expect(seen.copyTop).toBeGreaterThanOrEqual(seen.blockTop);
+      expect(seen.copyBottom).toBeLessThan(seen.fadeTop);
+      expect(seen.copyHeight).toBeGreaterThanOrEqual(44);
+      const pre = block.locator("[data-example-code] pre");
+      expect(await pre.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+      await pre.focus();
+      await expect(pre).toBeFocused();
+      for (let step = 0; step < 6; step += 1) await page.keyboard.press("ArrowRight");
+      // The browser scrolls a key press smoothly, so the position is read until it moves.
+      await expect.poll(() => pre.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+      expect(await pre.evaluate((node) => node.scrollTop)).toBe(0);
+      const box = await toggle(block).boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      await toggle(block).click();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("is measured again when the width changes, because the lines wrap differently", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const block = await openCode(page, LONG, "collapsed");
+    await toggle(block).click();
+    await page.setViewportSize({ width: 320, height: 900 });
+    // What the visitor opened stays open when the panel is measured again.
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "expanded");
+    await toggle(block).click();
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "collapsed");
+  });
+
+  test("expands when the browser scrolls the clipped box, as find in page does", async ({
+    page,
+  }) => {
+    const block = await openCode(page, LONG, "collapsed");
+    await block.locator("[data-example-code] pre").evaluate((node) => (node.scrollTop = 80));
+    await expect(wrapper(block)).toHaveAttribute("data-collapse", "expanded");
+    await expect(toggle(block)).toHaveText("Collapse code");
+  });
+
+  test("changes height at once, with no transition, so there is no motion to reduce", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const block = await openCode(page, LONG, "collapsed");
+    const pre = block.locator("[data-example-code] pre");
+    expect(await pre.evaluate((node) => getComputedStyle(node).transitionDuration)).toMatch(
+      /^0s$|^1e-05s$/,
+    );
+    await toggle(block).click();
+    const after = await pre.evaluate((node) => ({
+      shown: node.clientHeight,
+      whole: node.scrollHeight,
+      animations: node.getAnimations().length,
+    }));
+    expect(after.shown).toBe(after.whole);
+    expect(after.animations).toBe(0);
+  });
+
+  for (const theme of ["dark", "light"] as const) {
+    for (const width of [320, 1280]) {
+      test(`reaches WCAG AA and passes axe in the ${theme} theme at ${width}px, collapsed and expanded`, async ({
+        page,
+      }) => {
+        await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+        await page.setViewportSize({ width, height: 900 });
+        const block = await openCode(page, LONG, "collapsed");
+        const serious = async () =>
+          (await new AxeBuilder({ page }).include("main").analyze()).violations
+            .filter((v) => v.impact === "serious" || v.impact === "critical")
+            .map((v) => v.id);
+        await settle(page);
+        const collapsed = await measureContrast(page);
+        expect(collapsed.checked).toBeGreaterThan(20);
+        expect(collapsed.offenders).toEqual([]);
+        expect(await serious()).toEqual([]);
+        // With the keyboard: a pointer over the button would start a color transition that the move of the button ends.
+        await toggle(block).focus();
+        await page.keyboard.press("Enter");
+        await expect(wrapper(block)).toHaveAttribute("data-collapse", "expanded");
+        await settle(page);
+        expect((await measureContrast(page)).offenders).toEqual([]);
+        expect(await serious()).toEqual([]);
+      });
+    }
+  }
+});
+
 test.describe("the footer of the kit's own site", () => {
   test("names the site docs-sitekit, with the license and the version, and no copyright sign", async ({
     page,

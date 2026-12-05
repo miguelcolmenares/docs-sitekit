@@ -12,6 +12,8 @@ The related components at the foot of a page are derived from `requires` in `tem
 
 A page whose component is used with others, or has parts that repeat or are optional, also has an Anatomy section before its props, with one block that shows how the parts nest. It is written in the notes of the component, and a test checks that every name in it is a component of the registry or an HTML element, see [Change a component](./extend-component.md#show-how-its-parts-nest).
 
+A long example is collapsed in the Code tab: 20 lines show under a fade, with an **Expand code** button, and the copy button still copies the whole file. The collapse is only visual. The text under the fade is in the page and a screen reader reads all of it, and without JavaScript the whole file shows with no button.
+
 ## Foundation
 
 - [Button](./components/button.md), the button of shadcn/ui, and `buttonVariants` for a link.

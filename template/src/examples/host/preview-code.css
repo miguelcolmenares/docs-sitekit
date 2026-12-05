@@ -12,3 +12,31 @@
   font-style: var(--shiki-dark-font-style, normal);
   font-weight: var(--shiki-dark-font-weight, normal);
 }
+
+/* A long code panel, collapsed by example-collapse.ts. The script sets `data-collapse` on the wrapper of the code, and
+   a file with no state is whole, which is also what a visitor without JavaScript sees. The limit is the number of lines,
+   and a peek of the next line under the fade says there is more. The state has no rule of its own about the layout of
+   the box, so a box with the code in a column keeps the same bounded height.
+   The vertical axis is clipped and the horizontal one still scrolls, so a long line is reached with the keyboard
+   (the `pre` keeps its `tabindex="0"`). The collapse is visual: the text is in the page. There is no transition, so
+   nothing animates for a visitor who asks for less motion. */
+[data-example-code] {
+  --example-code-lines: 20;
+  --example-code-peek: 2rem;
+}
+[data-example-code][data-collapse="collapsed"] pre {
+  /* The top padding of the block, the lines, and the peek. The bottom padding is where the peek shows. */
+  max-height: calc(1rem + var(--example-code-lines) * 1lh + var(--example-code-peek));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* The fade has the color of the code background, so it follows the theme. It does not take clicks, and it ends above
+   the sideways scrollbar. Its height is the peek, so the last line of the limit is never under it. */
+[data-example-code][data-collapse="collapsed"] .code-block::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--example-code-bar, 0px);
+  height: var(--example-code-peek);
+  background: linear-gradient(to bottom, transparent, var(--sk-surface));
+  pointer-events: none;
+}
