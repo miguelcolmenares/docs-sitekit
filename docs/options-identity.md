@@ -1,6 +1,6 @@
 # Options: identity and the home page
 
-The keys that say what the site is, and what the home page shows first: `site`, `hero`, `features` and `stats`.
+The keys that say what the site is, and what the home page shows first: `site`, `hero` (with its `compatibility` row), `features` and `stats`.
 
 Each key is documented in the [configuration reference](./configuration.md#site). This page shows them together and says what they change.
 
@@ -107,6 +107,30 @@ Run the workflow again after you change the description of the repository. The a
 - **`badge`** is a small line above the title. Without it there is no line.
 - **`primary`** is the first button. A `href` that starts with `/` is a path of the site, and the build adds the `base` to it: with the base `/acme/`, `/docs/getting-started/` becomes `/acme/docs/getting-started/`. This is done to every path, so write it without the base; the links of `nav` and `footer.links` leave a path that already starts with the base as it is, see [The base on a link](./options-navigation.md#the-base-on-a-link). The same button is in the closing band of the page.
 - **`secondary`** is the quieter second link, only in the hero. A full URL is used as written. Without it the hero has one button.
+
+### The compatibility row
+
+```json title="sitekit.config.json"
+{
+  "hero": {
+    "title": "Background jobs without the babysitting.",
+    "lede": "Queue a job, and Acme retries it until it works.",
+    "primary": { "label": "Get started", "href": "/docs/getting-started/" },
+    "compatibility": {
+      "label": "Your own components can be",
+      "base": { "name": "Astro", "icon": "brand:astro", "href": "https://astro.build" },
+      "items": [
+        { "name": "React", "icon": "brand:react" },
+        { "name": "Svelte", "icon": "brand:svelte", "href": "/docs/svelte/" }
+      ]
+    }
+  }
+}
+```
+
+- **`compatibility`** draws a row at the bottom of the hero. **It is off by default**: a site says that it works with a framework only when its author writes it here, so a generated site never claims Vue or Svelte on its own. The kit's own components are React. A Vue or Svelte component is one that you add to your site, see [Use a Vue component](./extend-vue-island.md) and [Use a Svelte component](./extend-svelte-island.md).
+- **`label`** is the sentence before the names, and **`items`** are the names, in order. **`base`** is the framework the site is built on. It is shown first, after the words "Built on".
+- An item has a **`name`**, an optional **`icon`** (a brand logo or a lucide icon, as in a feature card) and an optional **`href`**. With an `href` the name is a link, 44 px high, and a path that starts with `/` gets the `base`, like the buttons of the hero. Without it the name is plain text. The logo is hidden from assistive technology, because the name is next to it.
 
 ## Feature cards
 

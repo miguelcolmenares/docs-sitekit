@@ -158,6 +158,16 @@
           "name": "secondary",
           "type": "{ label: string; href: string; }",
           "text": "A second action, as an outline button."
+        },
+        {
+          "name": "compatibility",
+          "type": "{ label: string; items: CompatibilityItem[]; base?: CompatibilityItem; }",
+          "text": "A row at the bottom of the hero: a sentence, the names it talks about, and the framework the site is built on."
+        },
+        {
+          "name": "brands",
+          "type": "Record<string, BrandGlyph>",
+          "text": "The custom logos of the site, for brand:custom/<name> icons."
         }
       ]
     }

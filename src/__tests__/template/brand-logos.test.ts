@@ -54,6 +54,13 @@ describe("the curated brands", () => {
     for (const brand of BRANDS) expect(brand.license).toMatch(/\S/);
   });
 
+  it("have the Svelte logo, and not the Vue one, whose licence the kit cannot ship", () => {
+    const slugs = BRANDS.map((brand) => brand.slug);
+    expect(slugs).toContain("svelte");
+    expect(BRANDS.find((brand) => brand.slug === "svelte")?.license).toBe("CC0-1.0");
+    expect(slugs).not.toContain("vuedotjs");
+  });
+
   it("are sorted by slug, and every path is plain path data", () => {
     const slugs = BRANDS.map((brand) => brand.slug);
     expect(slugs).toEqual([...slugs].sort());

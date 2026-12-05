@@ -42,6 +42,16 @@ The top of the home page.
 | `hero.secondary` | object | none | - | A second, quieter action. |
 | `hero.secondary.label` | string | required | any | The text of the link. |
 | `hero.secondary.href` | string | required | any | Where the link goes: a path of the site such as `/docs/`, or a full URL. |
+| `hero.compatibility` | object | none | - | A row of framework logos at the bottom of the hero. Without the key, there is no row: a site says it works with a framework only when its author writes it here. |
+| `hero.compatibility.label` | string | required | any | The sentence before the names, such as `Your own components can be`. |
+| `hero.compatibility.items` | array of object | required | at least 1 item | The frameworks the label talks about, in the order shown. |
+| `hero.compatibility.items[].name` | string | required | any | The name shown in the row, such as `Vue`. |
+| `hero.compatibility.items[].icon` | string | none | any | The logo before the name: `brand:<slug>` for a logo that ships, `brand:custom/<name>` for your own, or a lucide icon. Without it the row shows the name alone. |
+| `hero.compatibility.items[].href` | string | none | any | Where the name links to: a path of the site such as `/docs/extend-vue-island/`, which gets the site base, or a full URL. Without it the name is plain text. |
+| `hero.compatibility.base` | object | none | - | The framework the site is built on. It is shown first, after `Built on`. |
+| `hero.compatibility.base.name` | string | required | any | The name shown in the row, such as `Vue`. |
+| `hero.compatibility.base.icon` | string | none | any | The logo before the name: `brand:<slug>` for a logo that ships, `brand:custom/<name>` for your own, or a lucide icon. Without it the row shows the name alone. |
+| `hero.compatibility.base.href` | string | none | any | Where the name links to: a path of the site such as `/docs/extend-vue-island/`, which gets the site base, or a full URL. Without it the name is plain text. |
 
 ## features
 

@@ -189,7 +189,7 @@
     "hero": {
       "description": "Badge, headline, lede, command and actions.",
       "files": ["src/presentation/components/site/hero.astro"],
-      "requires": ["button", "command-box", "tone-badge"],
+      "requires": ["button", "command-box", "icon", "tone-badge"],
       "example": "src/examples/hero"
     },
     "cta-band": {
