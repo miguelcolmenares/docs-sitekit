@@ -125,7 +125,7 @@ always means React, the components the template has always had. `sitekit upgrade
 such a site **nothing changes**: the same files are compared, the same ones are replaced, added or kept, and the lock is written
 back with the version and the hashes only, with no `flavor` added. `sitekit list` shows every component, as before.
 
-A site made with `sitekit init --framework vue` has `"flavor": "vue"` in its lock, and `upgrade` compares the files that `init` wrote for it: the template without its `.tsx` files, with the Vue files on top, and the `package.json` and `package-lock.json` of the Vue site. A `.tsx` file is never brought back, a file that the Vue version added is added, and one that it dropped is left where it is and listed, as for React. The report says `(vue flavor)` in its first line. The four cases above apply as they are.
+A site made with `sitekit init --framework vue` has `"flavor": "vue"` in its lock, and one made with `--framework svelte` has `"flavor": "svelte"`. `upgrade` compares the files that `init` wrote for it: the template without its `.tsx` files, with the files of the framework on top, and the `package.json` and `package-lock.json` of that framework's site. A `.tsx` file is never brought back, a file that the flavor added is added, and one that it dropped is left where it is and listed, as for React. The report says `(vue flavor)` or `(svelte flavor)` in its first line. The four cases above apply as they are.
 
 A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`: they refuse it, because one site cannot be written in two frameworks. To change the framework, run `init --framework` in a new folder and move your content and your changes.
 

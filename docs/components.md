@@ -4,11 +4,11 @@ order: 2
 
 # Components
 
-The design system is a set of components written in the shadcn style and rendered at build time, in React or in Vue (see [React and Vue](#react-and-vue)). Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md).
+The design system is a set of components written in the shadcn style and rendered at build time, in React, in Vue or in Svelte (see [React, Vue and Svelte](#react-vue-and-svelte)). Only the copy button hydrates. The mobile menu is a native dialog and a few lines of script, see [Performance](./performance.md).
 
 This page is the index of the Components section. Each component below has a page with a live preview that you can show in the other theme, the code that produced it, the command that adds it, a table of its props, each of its variants and its accessibility notes. The preview and the code come from the same file, so they cannot drift apart, and the table is generated from the TypeScript types and the TSDoc of the component.
 
-The page of a component that has a Vue version ends with a section "In Vue": the files that `add` writes in a Vue site, its props and slots, and its source, in a disclosure that opens without JavaScript.
+The page of a component that has a Vue or a Svelte version ends with a section "In Vue" and a section "In Svelte": the files that `add` writes in a site of that framework, its props and slots, and its source, in a disclosure that opens without JavaScript.
 
 ## Foundation
 
@@ -94,16 +94,18 @@ The navigation dialog shown when the complete inline header does not fit, a nati
 The preview host of [prebuilt examples](./demo-previews.md). It receives validated data from the site pipeline and renders native controls, a sandboxed frame, source disclosures and the API reference.
 Use `sitekit upgrade` before restoring it in an older site. Its working example is the [packed consumer recipe](./extend-demo-previews.md), rather than a second fixture in the kit-only component catalog.
 
-## React and Vue
+## React, Vue and Svelte
 
-`sitekit init` makes a site with React components. `sitekit init --framework vue` makes one with the same components written in Vue 3, rendered on the server by Astro, with the same props, the same classes and the same HTML. A Vue site has no `react`, `react-dom`, `radix-ui`, `@astrojs/react` or `lucide-react` in its `package.json` or its build, and its icons come from `@lucide/vue`. The tests build a site of each framework from one repository, compare the HTML of every page of the two builds, and run the browser specs that read the site against both.
+`sitekit init` makes a site with React components. `sitekit init --framework vue` makes one with the same components written in Vue 3, and `sitekit init --framework svelte` one with them written in Svelte 5. Astro renders both on the server, with the same props, the same classes and the same HTML as the React ones. A Vue or Svelte site has no `react`, `react-dom`, `radix-ui`, `@astrojs/react` or `lucide-react` in its `package.json` or its build, and its icons come from `@lucide/vue` or `@lucide/svelte`. The tests build a site of each framework from one repository, compare the HTML of every page of the builds, and run the browser specs that read the site against each of them.
 
-A site keeps the framework it was made with, and `add`, `list` and `upgrade` read it from the lock file. The things to know about a Vue site:
+A site keeps the framework it was made with, and `add`, `list` and `upgrade` read it from the lock file. The things to know about a Vue or Svelte site:
 
-- Six entries of the registry have no Vue version, because no component of the kit uses them: `badge`, `card`, `separator`, `sheet`, `tabs` and `tooltip`, the primitives of shadcn/ui listed above. `sitekit add badge` in a Vue site writes nothing, says which framework has it and exits with an error, and `sitekit list` leaves them out.
-- A component that is an Astro file (`Hero`, `CtaBand`, `CatalogFilter`, `SiteHeader`, `MobileMenu`) is an Astro file in both frameworks.
-- The interactive components, `CommandBox` and the tabs of `SourceToHtml`, are Vue islands with the same `client:` directive, so a page loads Vue only when it shows one.
-- **The pages of this documentation are built with React and render only React.** The Vue version is shown as source, and the browser tests of a Vue site are the proof that it renders. The kit adds no Vue package to a site that is not Vue.
+- Six entries of the registry have no Vue or Svelte version, because no component of the kit uses them: `badge`, `card`, `separator`, `sheet`, `tabs` and `tooltip`, the primitives of shadcn/ui listed above. `sitekit add badge` in such a site writes nothing, says which framework has it and exits with an error, and `sitekit list` leaves them out.
+- A component that is an Astro file (`Hero`, `CtaBand`, `CatalogFilter`, `SiteHeader`, `MobileMenu`) is an Astro file in every framework.
+- The interactive components, `CommandBox` and the tabs of `SourceToHtml`, are Vue or Svelte islands with the same `client:` directive, so a page loads the framework only when it shows one.
+- A Svelte site uses runes and snippets, and its package list has a fourth package next to `svelte`, `@astrojs/svelte` and `@lucide/svelte`: `@lucide/icons`, which holds the same icons as plain data for the build step that draws the copy button and the callout icons, because Node cannot load a `.svelte` file.
+- `astro check` types the props of a Vue component and does not type those of a Svelte one: `@astrojs/svelte` gives every `.svelte` import the type `(props: any) => any`. The build and the browser tests of the kit still compare a Svelte site with the React one.
+- **The pages of this documentation are built with React and render only React.** The Vue and Svelte versions are shown as source, and the browser tests of a Vue or a Svelte site are the proof that they render. The kit adds no Vue or Svelte package to a site that does not use that framework.
 
 ## Rules
 
