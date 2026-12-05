@@ -9,7 +9,7 @@ description: "Button and buttonVariants, from shadcn/ui, with the look of the ki
 
 The button of shadcn/ui, wired to the tokens of the kit. `Button` draws a `<button>`. `buttonVariants` returns the classes of the same look, for an anchor or any other element.
 
-On an Astro page, put the look on the element with `buttonVariants`. `asChild` hands the look to a child element through a React slot, and a child written in Astro is not a React element, so it does not work there.
+On an Astro page, put the look on the element with `buttonVariants`, imported from `button-variants.ts`. That file has no React in it, so a page with no React island does not load any React to get a string of classes. `button.tsx` exports it again, so an import from `button` still works. `asChild` hands the look to a child element through a React slot, and a child written in Astro is not a React element, so it does not work there.
 
 ## Accessibility
 
@@ -22,3 +22,4 @@ On an Astro page, put the look on the element with `buttonVariants`. `asChild` h
 ## Source
 
 - [`button.tsx`](../../template/src/presentation/components/ui/button.tsx)
+- [`button-variants.ts`](../../template/src/presentation/components/ui/button-variants.ts)

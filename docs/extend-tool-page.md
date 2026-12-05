@@ -77,7 +77,7 @@ export function heroProblems(choices: HeroChoices): string[] {
 <!-- recipe-file: tool-page site/src/pages/configurator.astro -->
 ```astro title="site/src/pages/configurator.astro"
 ---
-import { buttonVariants } from "@/presentation/components/ui/button";
+import { buttonVariants } from "@/presentation/components/ui/button-variants";
 import BaseLayout from "@/presentation/layouts/base-layout.astro";
 import { DEFAULT_CHOICES, heroSnippet } from "@/presentation/tools/hero-snippet";
 

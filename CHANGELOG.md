@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`buttonVariants` is in its own file, `ui/button-variants.ts`,** with no React in it. The `.astro` files of the kit import it from there, and `button.tsx` exports it again, so an import from `button` keeps working. `sitekit add button` writes both files and `sitekit upgrade` adds the new one to a site made before: a `button.tsx` that you edited is kept, and still defines its own `buttonVariants`. A test now fails when an `.astro` file imports a `.tsx` file without rendering a component from it.
+
 ## [0.5.0] - 2026-11-20
 
 ### Added
