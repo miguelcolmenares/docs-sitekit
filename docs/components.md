@@ -8,6 +8,8 @@ The design system is a set of React components, written in the shadcn style and 
 
 This page is the index of the Components section. Each component below has a page with a live preview that you can show in the other theme, the code that produced it, the command that adds it, a table of its props, each of its variants and its accessibility notes. The preview and the code come from the same file, so they cannot drift apart, and the table is generated from the TypeScript types and the TSDoc of the component.
 
+The related components at the foot of a page are derived from `requires` in `template/registry.json`, in both directions and only for entries that have a page, so nobody writes or maintains that list.
+
 ## Foundation
 
 - [Button](./components/button.md), the button of shadcn/ui, and `buttonVariants` for a link.

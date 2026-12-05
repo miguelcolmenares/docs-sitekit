@@ -47,6 +47,22 @@ describe("the template that `init` copies", () => {
     expect(paths).toContain("src/pages/[collection]/[...slug].astro");
   });
 
+  it("carries no derivation of related components, only the empty slot of the layout every site uses", () => {
+    const carried = files.map((file) => file.path);
+    expect(carried.filter((path) => path.endsWith("related.ts"))).toEqual([]);
+    const withDerivation = carried.filter(
+      (path) =>
+        /\.(astro|tsx?)$/.test(path) &&
+        readFileSync(join(TEMPLATE, path), "utf8").includes("relatedComponents"),
+    );
+    expect(withDerivation).toEqual([]);
+    const page = readFileSync(
+      join(TEMPLATE, "src", "presentation", "layouts", "doc-page.astro"),
+      "utf8",
+    );
+    expect(page).toContain('<slot name="after" />');
+  });
+
   it("is restored by `add` without the examples, though the registry points at them", () => {
     const registry = packagedTemplate(TEMPLATE).registry();
     expect(registry.components["stat-row"]?.example).toBe("src/examples/stat-row");

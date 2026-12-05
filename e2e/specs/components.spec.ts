@@ -4,6 +4,7 @@ import type { Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAGES } from "../../template/src/examples/catalog";
+import { relatedComponents } from "../../template/src/examples/related";
 import { answerGoogleTags, isGoogleTag } from "../support/analytics";
 import { measureContrast } from "../support/contrast";
 
@@ -700,6 +701,175 @@ test.describe("the examples", () => {
         (v) => v.impact === "serious" || v.impact === "critical",
       );
       expect({ name, ids: serious.map((violation) => violation.id) }).toEqual({ name, ids: [] });
+    }
+  });
+});
+
+test.describe("the related components at the foot of a page", () => {
+  const pageNames = new Set(PAGES.map((page) => page.name));
+  const expected = (name: string) => relatedComponents(registry.components, name, pageNames);
+  const section = (page: Page) => page.locator("main [data-related]");
+  const cards = (page: Page) => section(page).locator("a");
+  const titleOf = (name: string) => PAGES.find((page) => page.name === name)!.title;
+  const withSection = PAGES.filter((page) => expected(page.name).length > 0);
+  const without = PAGES.filter((page) => expected(page.name).length === 0);
+
+  test("has both kinds of page in the project, so both directions are checked", () => {
+    expect(withSection.length).toBeGreaterThan(0);
+    expect(without.length).toBeGreaterThan(0);
+    const kinds = new Set(
+      withSection.flatMap((page) => expected(page.name).map((r) => r.relation)),
+    );
+    expect(kinds).toEqual(new Set(["requires", "required-by"]));
+  });
+
+  for (const spec of PAGES) {
+    const related = expected(spec.name);
+    test(`${spec.title}: ${related.length === 0 ? "has no section and no entry in On this page" : `shows ${related.length} card(s) in the order of the registry, and an entry in On this page`}`, async ({
+      page,
+    }) => {
+      await page.goto(url(spec.name));
+      const toc = page.locator('[data-on-this-page] a[href="#related"]');
+      if (related.length === 0) {
+        await expect(section(page)).toHaveCount(0);
+        await expect(page.locator("#related")).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Related components" })).toHaveCount(0);
+        await expect(toc).toHaveCount(0);
+        return;
+      }
+      await expect(
+        section(page).getByRole("heading", { level: 2, name: "Related components" }),
+      ).toHaveCount(1);
+      await expect(cards(page)).toHaveCount(related.length);
+      expect(
+        await cards(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
+      ).toEqual(related.map((entry) => url(entry.name)));
+      for (let at = 0; at < related.length; at += 1) {
+        await expect(cards(page).nth(at).getByRole("heading", { level: 3 })).toHaveText(
+          titleOf(related[at]!.name),
+        );
+      }
+      // Never a card for the page itself, and each name once.
+      expect(related.map((entry) => entry.name)).not.toContain(spec.name);
+      expect(new Set(related.map((entry) => entry.name)).size).toBe(related.length);
+      await expect(toc).toHaveCount(1);
+      await expect(toc).toHaveText("Related components");
+    });
+  }
+
+  test("every card leads to a page that exists", async ({ page, request }) => {
+    const checked = new Set<string>();
+    for (const spec of withSection) {
+      await page.goto(url(spec.name));
+      for (const href of await cards(page).evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("href")!),
+      )) {
+        expect(href.startsWith(`${BASE}/components/`)).toBe(true);
+        if (checked.has(href)) continue;
+        checked.add(href);
+        expect((await request.get(href)).status(), href).toBe(200);
+      }
+    }
+    expect(checked.size).toBeGreaterThan(0);
+  });
+
+  test("lists, on the page of a component that others need, the ones that need it", async ({
+    page,
+  }) => {
+    // ToneBadge requires only `cn`, which has no page, and ItemCard and Hero require ToneBadge.
+    await page.goto(url("tone-badge"));
+    await expect(cards(page).locator("h3")).toHaveText(["ItemCard", "Hero"]);
+    await expect(
+      cards(page).locator("span").filter({ hasText: "Uses this component" }),
+    ).toHaveCount(2);
+  });
+
+  test("lists, on the page of a component that needs others, the ones it needs, and only those with a page", async ({
+    page,
+  }) => {
+    // Hero requires button, command-box and tone-badge, which have pages, in the order of the registry.
+    await page.goto(url("hero"));
+    await expect(cards(page).locator("h3")).toHaveText(["Button", "ToneBadge", "CommandBox"]);
+    await expect(
+      cards(page).locator("span").filter({ hasText: "Used by this component" }),
+    ).toHaveCount(3);
+    await page.goto(url("button"));
+    await expect(cards(page).locator("h3")).toHaveText(["Hero", "CtaBand"]);
+  });
+
+  test("comes after the text and the page info, and before Previous and Next", async ({ page }) => {
+    await page.goto(url("hero"));
+    const box = async (locator: Locator) => (await locator.boundingBox())!;
+    const related = await box(section(page));
+    const nav = await box(page.getByRole("navigation", { name: "Previous and next" }));
+    const notes = await box(page.locator("[data-prose]"));
+    expect(related.y).toBeGreaterThan(notes.y + notes.height - 1);
+    expect(nav.y).toBeGreaterThan(related.y + related.height - 1);
+  });
+
+  test("is in the HTML without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(`${OWN}${url("hero")}`);
+    await expect(cards(page)).toHaveCount(3);
+    await expect(cards(page).first()).toBeVisible();
+    await context.close();
+  });
+
+  test("keeps the base path of the site in every link", async ({ page }) => {
+    await page.goto(url("hero"));
+    for (const href of await cards(page).evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("href")!),
+    )) {
+      expect(href.startsWith(`${BASE}/`)).toBe(true);
+    }
+  });
+
+  // The page with the most cards, so the grid is measured with the most it has today.
+  const widest = withSection.reduce((a, b) =>
+    expected(b.name).length > expected(a.name).length ? b : a,
+  );
+
+  for (const width of [320, 360, 390, 1280]) {
+    test(`at ${width}px does not scroll sideways, has cards of 44 px or more, and ${width < 768 ? "stacks them in one column" : "puts two in a row"}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const spec of withSection) {
+        await page.goto(url(spec.name));
+        expect(await overflow(page), spec.name).toBeLessThanOrEqual(0);
+        const boxes = await cards(page).evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const r = node.getBoundingClientRect();
+            return {
+              x: Math.round(r.x),
+              y: Math.round(r.y),
+              width: Math.round(r.width),
+              height: Math.round(r.height),
+            };
+          }),
+        );
+        for (const box of boxes) {
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+        }
+        if (spec.name === widest.name) {
+          const columns = new Set(boxes.map((box) => box.x)).size;
+          expect(columns, spec.name).toBe(width < 768 ? 1 : Math.min(2, boxes.length));
+          // The cards do not leave the viewport.
+          for (const box of boxes) expect(box.x + box.width).toBeLessThanOrEqual(width);
+        }
+      }
+    });
+  }
+
+  test("has a hint and a title that fit in a card at 320 px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(url(widest.name));
+    for (const card of await cards(page).all()) {
+      expect(
+        await card.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0);
     }
   });
 });

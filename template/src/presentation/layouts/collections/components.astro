@@ -4,11 +4,14 @@ import { loadSite, renderMarkdown } from "@/infrastructure";
 import registry from "../../../../registry.json";
 import { PAGE_BY_NAME } from "@/examples/catalog";
 import type { PageSpec } from "@/examples/catalog";
+import { relatedComponents } from "@/examples/related";
+import type { Relation } from "@/examples/related";
 import { exampleFor } from "@/examples/host/examples";
 import { fencedCode } from "@/examples/host/fence";
 import ExampleBlock from "@/examples/host/example-block.astro";
 import props from "@/examples/props.json";
 import { CommandBox } from "@/presentation/components/site/command-box";
+import { CardGrid, ItemCard } from "@/presentation/components/site/item-card";
 import { ReferenceTable } from "@/presentation/components/site/reference-table";
 import type { ReferenceRow } from "@/presentation/components/site/reference-table";
 import DocPage from "@/presentation/layouts/doc-page.astro";
@@ -49,6 +52,14 @@ const tables = (props as Record<string, { label: string; rows: ReferenceRow[] }[
 const withPage = (name: string) => PAGE_BY_NAME.has(name);
 const target = (name: string) => (withPage(name) ? site.href(`components/${name}/`) : `${site.href("docs/components/")}#${name}`);
 
+// The components that this one needs and the ones that need this one, derived from `requires` of the registry. Only
+// entries with a page are cards. A component with no relation has no section and no entry in "On this page".
+const hints: Record<Relation, string> = { requires: "Used by this component", "required-by": "Uses this component" };
+const related = relatedComponents(registry.components, spec.name, new Set(PAGE_BY_NAME.keys())).map(({ name, relation }) => {
+  const sibling = page.siblings.find((candidate) => candidate.slug === name);
+  return { name, hint: hints[relation], title: sibling?.title ?? PAGE_BY_NAME.get(name)!.title, description: sibling?.description ?? "" };
+});
+
 const headings = [
   { depth: 2, slug: "preview", text: "Preview" },
   { depth: 2, slug: "add", text: "Add to your site" },
@@ -57,6 +68,7 @@ const headings = [
     ? [{ depth: 2, slug: "variants", text: "Variants and states" }, ...variants.map(({ variant }) => ({ depth: 3, slug: `variant-${variant.id}`, text: variant.title }))]
     : []),
   ...page.headings,
+  ...(related.length > 0 ? [{ depth: 2, slug: "related", text: "Related components" }] : []),
 ];
 const h2 = "mt-14 mb-4 border-t border-border pt-4 text-[1.65rem] leading-tight font-semibold tracking-tight text-fg-bright";
 const h3 = "mt-8 mb-2 text-xl leading-tight font-semibold tracking-tight text-fg-bright";
@@ -114,6 +126,19 @@ const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-
             </ExampleBlock>
           </section>
         ))}
+      </section>
+    )
+  }
+  {
+    related.length > 0 && (
+      <section slot="after" aria-labelledby="related" data-related>
+        <h2 id="related" class={h2}>Related components</h2>
+        <p class="mb-4 text-fg-muted">The ones this component needs, and the ones that need it. The list is read from the registry.</p>
+        <CardGrid className="lg:grid-cols-2">
+          {related.map((item) => (
+            <ItemCard href={site.href(`components/${item.name}/`)} title={item.title} description={item.description} hint={item.hint} />
+          ))}
+        </CardGrid>
       </section>
     )
   }
