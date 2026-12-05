@@ -373,6 +373,84 @@ describe("a recipe that declares packages", () => {
       expect(island).toContain('<slot name="note" />');
     });
   });
+
+  describe("the recipe svelte-island, on a site of its own", () => {
+    const PAGE = "site/src/pages/svelte-island.astro";
+    const ISLAND = "site/src/presentation/tools/svelte-counter.svelte";
+    const CONFIG = "site/astro.config.ts";
+    // The installer writes its log in the folder of the test recipes, which a recipe of the repository does not create.
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    it("writes the page, the island and the integration, installs its two packages, and the site passes check", () => {
+      const before = manifestsOf();
+      expect(applyFrom("svelte-island", RECIPES_DIR)).toEqual({ written: [CONFIG, PAGE, ISLAND] });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import svelte from "@astrojs/svelte";');
+      expect(config).toContain("integrations: [react(), svelte(), sitemap(), reportFindings()],");
+      expect(installs()).toEqual([
+        { folder: site, packages: { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" } },
+      ]);
+      expect(
+        verdict(before, manifestsOf(), { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" }),
+      ).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const result = sitekit("check");
+      expect(result.err).toBe("");
+      expect(result.out).toMatch(/Safe to publish/);
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), vue(), ",
+        ),
+      );
+      const { error, written } = applyFrom("svelte-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(
+        /^Recipe "svelte-island": site\/astro\.config\.ts\.diff does not apply/,
+      );
+      expect(existsSync(join(repo, PAGE))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("imports the island with its extension, and every other import of the page and of the island is a file of the site", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const page = readFileSync(join(repo, PAGE), "utf8");
+      expect(page).toContain('from "@/presentation/tools/svelte-counter.svelte"');
+      expect(page).not.toMatch(/from "[^"]*svelte-counter"/);
+      for (const [, target] of page.matchAll(/from "@\/([^"]+)"/g)) {
+        const base = join(site, "src", target!);
+        const found = ["", ".ts", ".tsx", ".astro", "/index.ts"].some((ending) => {
+          try {
+            return readFileSync(`${base}${ending}`) !== undefined;
+          } catch {
+            return false;
+          }
+        });
+        expect([target, found]).toEqual([target, true]);
+      }
+    });
+
+    it("draws the island with the classes of the tokens only, and gives its button a 44 px target", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const island = readFileSync(join(repo, ISLAND), "utf8");
+      expect(island).not.toMatch(/<style|#[0-9a-fA-F]{3,8}\b|rgba?\(|hsl|shadow|style="/);
+      expect(island).toContain("min-h-11");
+      expect(island).toContain("min-w-11");
+      // Svelte 5: props and state are runes, and the slots are snippets. `<slot>` is the Svelte 4 syntax, deprecated in 5.
+      expect(island).toContain("$props()");
+      expect(island).toContain("$state(");
+      expect(island).toContain("{@render note?.()}");
+      expect(island).toContain("{@render children?.()}");
+      expect(island).not.toContain("<slot");
+    });
+  });
 });
 
 describe("recipe collection", () => {

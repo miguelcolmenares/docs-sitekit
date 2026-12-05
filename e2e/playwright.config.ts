@@ -12,6 +12,7 @@ const RECIPES_PORT = PORT + 3;
 const HEADER_PORT = PORT + 4;
 // A recipe that adds a framework has a site of its own, built by verify-package (OWN_SITE_RECIPES in scripts/recipes.mjs).
 const VUE_PORT = PORT + 5;
+const SVELTE_PORT = PORT + 6;
 
 export default defineConfig({
   testDir: join(import.meta.dirname, "specs"),
@@ -69,6 +70,12 @@ export default defineConfig({
       command: `node e2e/serve.mjs --dist e2e/.build/vue-site-repo/site/dist --base /vue-site/ --port ${VUE_PORT}`,
       cwd: join(import.meta.dirname, ".."),
       url: `http://127.0.0.1:${VUE_PORT}/vue-site/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `node e2e/serve.mjs --dist e2e/.build/svelte-site-repo/site/dist --base /svelte-site/ --port ${SVELTE_PORT}`,
+      cwd: join(import.meta.dirname, ".."),
+      url: `http://127.0.0.1:${SVELTE_PORT}/svelte-site/`,
       reuseExistingServer: !process.env.CI,
     },
   ],

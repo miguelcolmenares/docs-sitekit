@@ -1,0 +1,27 @@
+---
+import { CommandBox } from "@/presentation/components/site/command-box";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+// The extension is written: `./svelte-counter` would not resolve to the .svelte file.
+import SvelteCounter from "@/presentation/tools/svelte-counter.svelte";
+---
+
+<BaseLayout title="Svelte island" description="A Svelte component and a React component on one page of the site.">
+  <div class="mx-auto max-w-site px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">Svelte island</h1>
+    <p class="mt-3 max-w-prose text-fg-muted">A Svelte component and a React component on one page. Both are rendered on the server, and each one loads its script when its turn comes.</p>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2" aria-labelledby="svelte-title">
+      <div class="min-w-0 space-y-3">
+        <h2 id="svelte-title" class="text-lg font-semibold text-fg-bright">A Svelte island</h2>
+        <SvelteCounter client:visible label="Add one" start={3}>
+          <span slot="note">This note is the named slot of the island. It is in the HTML the server sends.</span>
+          This text is the default slot of the island.
+        </SvelteCounter>
+      </div>
+      <div class="min-w-0 space-y-3">
+        <h2 id="react-title" class="text-lg font-semibold text-fg-bright">A React island</h2>
+        <CommandBox command="npx docs-sitekit check" client:load />
+      </div>
+    </section>
+  </div>
+</BaseLayout>

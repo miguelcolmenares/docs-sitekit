@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "svelte": "^5.60.2"
+  }
+}

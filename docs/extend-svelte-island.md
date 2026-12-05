@@ -1,0 +1,158 @@
+# Use a Svelte component
+
+Add a Svelte 5 component to a page of your site, next to a React one. Both are rendered on the server, and each one loads its script on its own.
+
+Astro runs components of other frameworks as islands. The components of the kit stay React. This guide adds Svelte for a page of your own: the integration `@astrojs/svelte` and its runtime `svelte`, one line in `site/astro.config.ts`, a `.svelte` file and an Astro page that uses it. A page pays for Svelte only if it has a Svelte island, and the other pages request no Svelte file.
+
+## The packages
+
+Install the two packages in `site/`. These are the versions the guide was tested with:
+
+<!-- prettier-ignore-start -->
+<!-- recipe-file: svelte-island packages.json -->
+```json title="packages.json"
+{
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "svelte": "^5.60.2"
+  }
+}
+```
+<!-- /recipe-file -->
+<!-- prettier-ignore-end -->
+
+```bash
+cd site
+npm install @astrojs/svelte@^9.1.6 svelte@^5.60.2
+```
+
+## The integration
+
+Add the import and `svelte()` to `integrations`. `react()` stays, because the components of the kit need it.
+
+<!-- prettier-ignore-start -->
+<!-- recipe-file: svelte-island site/astro.config.ts.diff -->
+```diff title="site/astro.config.ts"
+diff --git a/site/astro.config.ts b/site/astro.config.ts
+--- a/site/astro.config.ts
++++ b/site/astro.config.ts
+@@ -1,5 +1,6 @@
+ import react from "@astrojs/react";
+ import sitemap from "@astrojs/sitemap";
++import svelte from "@astrojs/svelte";
+ import tailwindcss from "@tailwindcss/vite";
+ import { defineConfig } from "astro/config";
+ import { loadSiteConfig } from "./src/infrastructure/site-config";
+@@ -12,6 +13,6 @@ export default defineConfig({
+   base: site.base,
+   trailingSlash: "always",
+   build: { format: "directory" },
+-  integrations: [react(), sitemap(), reportFindings()],
++  integrations: [react(), svelte(), sitemap(), reportFindings()],
+   vite: { plugins: [tailwindcss()] },
+ });
+```
+<!-- /recipe-file -->
+<!-- prettier-ignore-end -->
+
+## The island
+
+The component takes a prop, `label`, and two slots: the named slot `note` and the default slot. It is written for Svelte 5: the props come from `$props()`, the count is a `$state` rune, and a slot is a snippet that the component draws with `{@render ...}`. A named slot `note` arrives as a prop `note`, and the default slot arrives as `children`. Both are optional, so `note?.()` draws nothing when the page gives no content.
+
+`@astrojs/svelte` 9 also accepts the Svelte 4 form, `<slot name="note" />`, but Svelte 5 deprecates it in favor of snippets, so the guide uses snippets.
+
+The component uses only the classes of the tokens, so it follows the theme, and its button is 44 px tall. It has no style of its own, and it needs no `svelte.config.js`.
+
+<!-- prettier-ignore-start -->
+<!-- recipe-file: svelte-island site/src/presentation/tools/svelte-counter.svelte -->
+```svelte title="site/src/presentation/tools/svelte-counter.svelte"
+<script lang="ts">
+  import type { Snippet } from "svelte";
+
+  interface Props {
+    /** The text of the button. */
+    label: string;
+    /** The count the island starts at. */
+    start?: number;
+    /** The named slot `note`: content the page puts above the button. */
+    note?: Snippet;
+    /** The default slot: content the page puts under the button. */
+    children?: Snippet;
+  }
+
+  let { label, start = 0, note, children }: Props = $props();
+
+  let clicks = $state(0);
+  const count = $derived(start + clicks);
+</script>
+
+<div class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5" data-svelte-counter>
+  <p class="text-fg-muted" data-svelte-note>{@render note?.()}</p>
+  <div class="flex flex-wrap items-center gap-4">
+    <button
+      type="button"
+      class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong bg-surface-2 px-4 text-sm font-medium text-fg-bright transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      data-svelte-button
+      onclick={() => clicks++}
+    >
+      {label}
+    </button>
+    <output class="font-mono text-sm text-fg" data-svelte-count>Count: {count}</output>
+  </div>
+  <p class="text-sm text-fg-muted" data-svelte-footer>{@render children?.()}</p>
+</div>
+```
+<!-- /recipe-file -->
+<!-- prettier-ignore-end -->
+
+## The page
+
+The page imports the island **with its extension**. An import of `svelte-counter` that should reach `svelte-counter.svelte` fails to build, and `npm run check` reports it as an unknown module. The island has `client:visible`, so it is hydrated when it comes into view. The React `CommandBox` has `client:load`. A `<span slot="note">` goes to the named slot, and the text after it goes to the default slot.
+
+<!-- prettier-ignore-start -->
+<!-- recipe-file: svelte-island site/src/pages/svelte-island.astro -->
+```astro title="site/src/pages/svelte-island.astro"
+---
+import { CommandBox } from "@/presentation/components/site/command-box";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+// The extension is written: `./svelte-counter` would not resolve to the .svelte file.
+import SvelteCounter from "@/presentation/tools/svelte-counter.svelte";
+---
+
+<BaseLayout title="Svelte island" description="A Svelte component and a React component on one page of the site.">
+  <div class="mx-auto max-w-site px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">Svelte island</h1>
+    <p class="mt-3 max-w-prose text-fg-muted">A Svelte component and a React component on one page. Both are rendered on the server, and each one loads its script when its turn comes.</p>
+
+    <section class="mt-10 grid gap-6 md:grid-cols-2" aria-labelledby="svelte-title">
+      <div class="min-w-0 space-y-3">
+        <h2 id="svelte-title" class="text-lg font-semibold text-fg-bright">A Svelte island</h2>
+        <SvelteCounter client:visible label="Add one" start={3}>
+          <span slot="note">This note is the named slot of the island. It is in the HTML the server sends.</span>
+          This text is the default slot of the island.
+        </SvelteCounter>
+      </div>
+      <div class="min-w-0 space-y-3">
+        <h2 id="react-title" class="text-lg font-semibold text-fg-bright">A React island</h2>
+        <CommandBox command="npx docs-sitekit check" client:load />
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+```
+<!-- /recipe-file -->
+<!-- prettier-ignore-end -->
+
+To reach the page from the header, add it to `nav`. A `nav` replaces the default menu, so write every link you want. See [the header menu](./options-navigation.md#the-header-menu).
+
+## `npm run check`
+
+`npm run check` (`astro check`) accepts the import of a `.svelte` file that has its extension. With `@astrojs/svelte` 9.1.6 it does not check the props you pass, and it does not read inside the `.svelte` file, so a prop of the wrong type or a type error in its `<script>` is not reported.
+
+## How it is tested
+
+The recipe has a site of its own, because it changes `astro.config.ts` and the guide for another framework changes the same line.
+
+- `scripts/verify-package.mjs` (section 5e, `svelte-island`) applies the guide to a new site made by `init`, installs the two packages from the public registry with no token, and checks that nothing else changed in `package.json` and that the site depends on no `docs-sitekit` package and on no private registry. It runs `sitekit check`, `npm run check` and the build, and runs `sitekit check --dist` on the result.
+- The group `recipe svelte-island` of `e2e/specs/recipes.spec.ts` checks that, without JavaScript, the HTML has the text of the island and the content of both slots. With JavaScript, a click changes the count and the console has no error and no warning. The page does not scroll sideways at 320, 360 and 390 px and the button is a 44 px target. Axe finds no violation in the island and the contrast reaches AA in the dark and the light theme. A page with no Svelte island requests no Svelte file. The React `CommandBox` on the same page still copies.
+- `src/__tests__/recipes.test.ts` and `src/__tests__/integration/recipes.test.ts` check the packages the guide declares, that the diff applies to the file of the kit, that the island uses only the classes of the tokens, and that its slots are snippets.

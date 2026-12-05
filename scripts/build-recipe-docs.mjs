@@ -36,6 +36,7 @@ const LANGUAGES = {
   diff: "diff",
   html: "html",
   php: "php",
+  svelte: "svelte",
   vue: "vue",
 };
 

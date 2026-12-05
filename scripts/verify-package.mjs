@@ -1733,7 +1733,31 @@ console.log("5e/6 Recipes that add a framework: each one on a site of its own");
 // A recipe that adds a framework changes `integrations` in astro.config.ts, so it is not applied to the site above (see
 // OWN_SITE_RECIPES in recipes.mjs). Each one gets a repository of its own, which a Playwright server serves
 // (e2e/playwright.config.ts) and the group `recipe <name>` of e2e/specs/recipes.spec.ts drives.
-const OWN_SITES = { "vue-island": "vue-site" };
+// For each one: the repository it is built in, what its page has in the HTML, the sign of the framework's runtime in a file of
+// the build (the home page must load no such file), and whether the upgrade checks of #133 run on it. Svelte joins them in #145.
+const OWN_SITES = {
+  "vue-island": {
+    repository: "vue-site",
+    framework: "Vue",
+    extension: ".vue",
+    integration: "vue()",
+    count: /data-vue-count[^>]*>Count: 3</,
+    island: /component-url="[^"]*vue-counter\.[^"]*\.js"/,
+    isRuntime: (file) => /vue|runtime-core/i.test(file),
+    upgrade: true,
+  },
+  "svelte-island": {
+    repository: "svelte-site",
+    framework: "Svelte",
+    extension: ".svelte",
+    integration: "svelte()",
+    count: /data-svelte-count[^>]*>Count: 3</,
+    island: /component-url="[^"]*svelte-counter\.[^"]*\.js"/,
+    // The runtime chunk is called `client.<hash>.js`, like the one of React, so its text tells it apart.
+    isRuntime: (file, text) => text.includes("svelte.dev/e/hydration_mismatch"),
+    upgrade: false,
+  },
+};
 check(
   "framework recipes: each one has a site here, and every site here is a recipe that has one",
   () => {
@@ -1744,7 +1768,8 @@ check(
     );
   },
 );
-for (const [name, repositoryName] of Object.entries(OWN_SITES)) {
+for (const [name, own] of Object.entries(OWN_SITES)) {
+  const repositoryName = own.repository;
   const repository = join(WORK, `${repositoryName}-repo`);
   const siteFolder = join(repository, "site");
   const ownKit = (args) => run("node", [CLI, ...args], { cwd: repository });
@@ -1769,98 +1794,120 @@ for (const [name, repositoryName] of Object.entries(OWN_SITES)) {
     const problems = independenceProblems(readManifests(siteFolder).text);
     assert(problems.length === 0, problems.join("; "));
   });
-  // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
-  // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
-  const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
-  const repositoryText = () =>
-    Object.fromEntries(
-      listFiles(repository)
-        .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
-        .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
+  if (own.upgrade) {
+    // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
+    // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
+    const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
+    const repositoryText = () =>
+      Object.fromEntries(
+        listFiles(repository)
+          .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
+          .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
+      );
+    const beforeUpgrade = repositoryText();
+    check(
+      `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
+      () => {
+        const out = ownKit(["upgrade", "--dry-run"]);
+        assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
+        assert(!out.includes(".sitekit-new"), `got: ${out}`);
+        assert(
+          JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
+          "a dry run changed the repository",
+        );
+      },
     );
-  const beforeUpgrade = repositoryText();
-  check(
-    `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
-    () => {
-      const out = ownKit(["upgrade", "--dry-run"]);
-      assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
-      assert(!out.includes(".sitekit-new"), `got: ${out}`);
-      assert(
-        JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
-        "a dry run changed the repository",
-      );
-    },
-  );
-  check(
-    `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
-    () => {
-      // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
-      const lockFile = join(siteFolder, ".sitekit.json");
-      const lock = JSON.parse(readFileSync(lockFile, "utf8"));
-      for (const path of KIT_FILES_EDITED) {
-        lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
-      }
-      writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
-      const out = ownKit(["upgrade", "--apply"]);
-      assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
-      assert(
-        /run `npm install` in site\//.test(out),
-        "the report does not say that npm install comes next",
-      );
-      const after = repositoryText();
-      for (const path of KIT_FILES_EDITED) {
-        assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
-        assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
-        // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
-        const theirs = after[`site/${path}.sitekit-new`];
-        for (const added of Object.keys(declaredPackages(name))) {
-          assert(
-            !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
-            `${path}.sitekit-new has ${added}, so it is not the kit's`,
-          );
+    check(
+      `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
+      () => {
+        // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
+        const lockFile = join(siteFolder, ".sitekit.json");
+        const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+        for (const path of KIT_FILES_EDITED) {
+          lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
         }
-      }
-      for (const [path, text] of Object.entries(beforeUpgrade)) {
-        if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
-      }
-      const verdict = manifestVerdict(ownBefore, readManifests(siteFolder), declaredPackages(name));
-      assert(verdict.ok, verdict.problems.join("\n"));
-      assert(after["site/astro.config.ts"].includes("vue()"), "vue() is gone from astro.config.ts");
-    },
-  );
+        writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+        const out = ownKit(["upgrade", "--apply"]);
+        assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
+        assert(
+          /run `npm install` in site\//.test(out),
+          "the report does not say that npm install comes next",
+        );
+        const after = repositoryText();
+        for (const path of KIT_FILES_EDITED) {
+          assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
+          assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
+          // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
+          const theirs = after[`site/${path}.sitekit-new`];
+          for (const added of Object.keys(declaredPackages(name))) {
+            assert(
+              !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
+              `${path}.sitekit-new has ${added}, so it is not the kit's`,
+            );
+          }
+        }
+        for (const [path, text] of Object.entries(beforeUpgrade)) {
+          if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
+        }
+        const verdict = manifestVerdict(
+          ownBefore,
+          readManifests(siteFolder),
+          declaredPackages(name),
+        );
+        assert(verdict.ok, verdict.problems.join("\n"));
+        assert(
+          after["site/astro.config.ts"].includes(own.integration),
+          `${own.integration} is gone from astro.config.ts`,
+        );
+      },
+    );
+  }
   check(`${name}: sitekit check passes`, () => {
     assert(/Safe to publish/.test(ownKit(["check"])), "not safe");
   });
 
   runLoud("npm", ["ci", "--no-audit", "--no-fund"], { cwd: siteFolder });
-  check(`${name}: npm run check (astro check) accepts the .vue import and finds no error`, () => {
-    const result = capture("npm", ["run", "check"], {
-      cwd: siteFolder,
-      env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
-    });
-    assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
-    assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
-  });
+  check(
+    `${name}: npm run check (astro check) accepts the ${own.extension} import and finds no error`,
+    () => {
+      const result = capture("npm", ["run", "check"], {
+        cwd: siteFolder,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
+      assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
+    },
+  );
   runLoud("npm", ["run", "build"], {
     cwd: siteFolder,
     env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
   });
   check(`${name}: the site builds, and the page has the island rendered on the server`, () => {
-    const page = join(siteFolder, "dist", "vue-island", "index.html");
-    assert(existsSync(page), "missing vue-island/index.html");
+    const page = join(siteFolder, "dist", name, "index.html");
+    assert(existsSync(page), `missing ${name}/index.html`);
     const html = readFileSync(page, "utf8");
-    assert(/data-vue-count[^>]*>Count: 3</.test(html), "the island is not in the HTML");
+    assert(own.count.test(html), "the island is not in the HTML");
     assert(html.includes("named slot of the island"), "the slot is not in the HTML");
-    assert(/component-url="[^"]*vue-counter\.[^"]*\.js"/.test(html), "no Vue island on the page");
+    assert(own.island.test(html), `no ${own.framework} island on the page`);
     assert(/component-export="CommandBox"/.test(html), "no React island on the page");
   });
-  check(`${name}: a page with no Vue island carries no Vue file`, () => {
-    const home = readFileSync(join(siteFolder, "dist", "index.html"), "utf8");
+  check(`${name}: a page with no ${own.framework} island carries no ${own.framework} file`, () => {
+    const dist = join(siteFolder, "dist");
+    const text = (file) => readFileSync(join(dist, file), "utf8");
+    const home = text("index.html");
     const files = [...home.matchAll(/_astro\/[^"'\s)]+\.js/g)].map((match) => match[0]);
     assert(files.length > 0, "the home page has no script to look at");
     assert(
-      files.every((file) => !/vue|runtime-core/i.test(file)),
-      `the home page loads a Vue file: ${files}`,
+      files.every((file) => !own.isRuntime(file, text(file))),
+      `the home page loads a ${own.framework} file: ${files}`,
+    );
+    // The same test finds the runtime in the build, so the empty list above means something.
+    const built = listFiles(join(dist, "_astro"))
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => file.slice(dist.length + 1));
+    assert(
+      built.some((file) => own.isRuntime(file, text(file))),
+      `no file of the build is recognised as the ${own.framework} runtime`,
     );
   });
   check(`${name}: check --dist passes on the build`, () => {

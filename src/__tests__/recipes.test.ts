@@ -307,8 +307,8 @@ describe("the recipes that have a site of their own", () => {
   it("are recipes of the repository, and the shared site gets all the others", () => {
     for (const name of own()) expect(recipeNames()).toContain(name);
     expect(shared()).toEqual(recipeNames().filter((name) => !own().includes(name)));
-    expect(own()).toContain("vue-island");
-    expect(shared()).not.toContain("vue-island");
+    expect(own()).toEqual(["vue-island", "svelte-island"]);
+    for (const name of own()) expect(shared()).not.toContain(name);
   });
 
   it("are exactly the recipes that declare a framework integration, so two of them never meet in astro.config.ts", () => {
@@ -327,18 +327,25 @@ describe("the recipes that have a site of their own", () => {
     }
   });
 
-  it("have a diff that adds only the import and the integration, written against the file of the kit", () => {
-    const diff = read("e2e/recipes/vue-island/site/astro.config.ts.diff");
-    const kit = read("template/astro.config.ts");
-    const removed = [...diff.matchAll(/^-(?!--)(.*)$/gm)].map((match) => match[1]);
-    const added = [...diff.matchAll(/^\+(?!\+\+)(.*)$/gm)].map((match) => match[1]);
-    // Every line it removes is a line of the kit, and what it adds is the import and the integration.
-    for (const line of removed) expect(kit.split("\n")).toContain(line);
-    expect(added).toEqual([
-      'import vue from "@astrojs/vue";',
-      "  integrations: [react(), vue(), sitemap(), reportFindings()],",
-    ]);
-  });
+  it.each([
+    ["vue-island", "vue", "@astrojs/vue"],
+    ["svelte-island", "svelte", "@astrojs/svelte"],
+  ])(
+    "have a diff, for %s, that adds only the import and the integration, written against the file of the kit",
+    (name, integration, pkg) => {
+      const diff = read(`e2e/recipes/${name}/site/astro.config.ts.diff`);
+      const kit = read("template/astro.config.ts");
+      const removed = [...diff.matchAll(/^-(?!--)(.*)$/gm)].map((match) => match[1]);
+      const added = [...diff.matchAll(/^\+(?!\+\+)(.*)$/gm)].map((match) => match[1]);
+      // Every line it removes is a line of the kit, and what it adds is the import and the integration. Each one is written
+      // against the pristine file, never against the file the other recipe leaves, so the two cannot share a site.
+      for (const line of removed) expect(kit.split("\n")).toContain(line);
+      expect(added).toEqual([
+        `import ${integration} from "${pkg}";`,
+        `  integrations: [react(), ${integration}(), sitemap(), reportFindings()],`,
+      ]);
+    },
+  );
 
   it("declare, for vue-island, the integration and the runtime with the range they were tested with", () => {
     expect(callModule<Record<string, string>>(RECIPES, "declaredPackages", "vue-island")).toEqual({
@@ -347,10 +354,19 @@ describe("the recipes that have a site of their own", () => {
     });
   });
 
+  it("declare, for svelte-island, the integration and the runtime with the range they were tested with", () => {
+    expect(
+      callModule<Record<string, string>>(RECIPES, "declaredPackages", "svelte-island"),
+    ).toEqual({
+      "@astrojs/svelte": "^9.1.6",
+      svelte: "^5.60.2",
+    });
+  });
+
   it("are named by AGENTS.md, with the reason", () => {
     const text = read("AGENTS.md");
     expect(text).toContain("OWN_SITE_RECIPES");
-    expect(text).toContain("vue-island");
+    for (const name of own()) expect(text).toContain(name);
   });
 });
 

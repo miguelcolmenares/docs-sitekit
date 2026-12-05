@@ -14,6 +14,7 @@ Every guide is a folder of files in `e2e/recipes/`. The test `npm run test:e2e` 
 | [A safe build](./extend-safe-build.md)              | What `sitekit check` looks for, and a rule of your own            |
 | [Prebuilt examples](./extend-demo-previews.md)      | Isolated previews, variants, source files and an API reference    |
 | [A Vue component](./extend-vue-island.md)           | A Vue island next to a React one, with its packages               |
+| [A Svelte component](./extend-svelte-island.md)     | A Svelte 5 island next to a React one, with its packages          |
 
 ## Where things are in a site
 
