@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ToneBadge` written in Vue, in `template/flavors/vue/`.** A flavor is a folder with the layout of a site that holds the components in another framework. `init` never copies it, so a site that has no flavor does not change, and no command offers it yet. Its Playwright spec builds a site with the flavor and checks that the Vue badge and the React badge are the same element tree with the same colors, at 320, 360, 390 and desktop. The decisions for the next components are in the "Flavors" section of `AGENTS.md`. The registry entry of a component can list `flavors.vue.files`, and the tables of props of a Vue file are built into `props.vue.json` by `npm run build:docs`.
+
 ### Changed
 
 - **`buttonVariants` is in its own file, `ui/button-variants.ts`,** with no React in it. The `.astro` files of the kit import it from there, and `button.tsx` exports it again, so an import from `button` keeps working. `sitekit add button` writes both files and `sitekit upgrade` adds the new one to a site made before: a `button.tsx` that you edited is kept, and still defines its own `buttonVariants`. A test now fails when an `.astro` file imports a `.tsx` file without rendering a component from it.
