@@ -56,6 +56,24 @@ export function sharedSiteRecipes(recipesDir = RECIPES_DIR) {
   return recipeNames(recipesDir).filter((name) => !OWN_SITE_RECIPES.includes(name));
 }
 
+/** The folder that holds the combinations of recipes (see COMBINATIONS). */
+export const COMBINATIONS_DIR = resolve(import.meta.dirname, "..", "e2e", "combinations");
+
+/**
+ * The combinations: sites that have several framework recipes at once, with a page that uses them together. Each name is a folder
+ * in `e2e/combinations/` with the layout of a recipe, and lists the recipes it is made of, in the order they are applied.
+ *
+ * The recipes cannot simply be applied one after the other: each one ships a diff of `astro.config.ts` against the file of the
+ * kit (a guide shows that diff, and a reader follows one guide), and the diff of the second one does not apply to the file the
+ * first one left, because both change the line `integrations: [...]` and add an import in the same place. So the first recipe is
+ * applied as it is, the others without their `astro.config.ts` diff, and the folder of the combination brings one diff that adds
+ * the others to the file the first one left, with the page that uses them all.
+ */
+export const COMBINATIONS = { "svelte-and-vue": ["svelte-island", "vue-island"] };
+
+/** The path, from a recipe, of the diff of the config that a combination replaces. */
+export const CONFIG_DIFF_PATH = "site/astro.config.ts.diff";
+
 /** The registry a recipe installs from. */
 export const PUBLIC_REGISTRY = "https://registry.npmjs.org/";
 
@@ -301,19 +319,29 @@ export function installPackages(siteFolder, packages, { lockOnly = false } = {})
  * Apply a recipe to a repository that has a site made by `init`. Returns the paths it wrote, relative to the repository.
  * A diff that does not apply throws with what `git apply` said. The packages the recipe declares are checked first, so a
  * package outside the closed list stops it before any file is written, and are installed last.
- * Options, for tests: `recipesDir`, the folder of the recipes, and `install`, called with the folder of the site and the
- * declared packages instead of `installPackages`.
+ * Options: `skipDiffs`, the paths (from the recipe) of diffs that are not applied, because the caller applies its own, and
+ * a path that is not a diff of the recipe throws. For tests: `recipesDir`, the folder of the recipes, and `install`, called
+ * with the folder of the site and the declared packages instead of `installPackages`.
  */
 export function applyRecipe(
   name,
   repository,
-  { recipesDir = RECIPES_DIR, install = installPackages } = {},
+  { recipesDir = RECIPES_DIR, install = installPackages, skipDiffs = [] } = {},
 ) {
   const files = recipeFiles(name, recipesDir);
+  const diffs = files.filter(({ kind }) => kind === "diff").map(({ path }) => path);
+  for (const path of skipDiffs) {
+    if (!diffs.includes(path)) {
+      throw new Error(
+        `Recipe "${name}": there is no diff "${path}" to skip. Its diffs are: ${diffs.join(", ") || "none"}.`,
+      );
+    }
+  }
   const packages = declaredPackages(name, recipesDir);
   const written = [];
   for (const { path, kind, source } of files) {
     if (kind === "packages") continue;
+    if (kind === "diff" && skipDiffs.includes(path)) continue;
     if (kind === "diff") {
       try {
         execFileSync("git", ["apply", "--whitespace=nowarn", source], {
@@ -342,4 +370,25 @@ export function applyRecipe(
   }
   if (Object.keys(packages).length > 0) install(join(repository, SITE_FOLDER), packages);
   return written;
+}
+
+/**
+ * Apply a combination (see COMBINATIONS) to a repository that has a site made by `init`: the first recipe as it is, each of the
+ * others without its diff of `astro.config.ts`, then the folder of the combination. Returns the paths written, in that order.
+ * The options are the ones of `applyRecipe`, without `skipDiffs` and `recipesDir`, which a combination decides itself.
+ */
+export function applyCombination(name, repository, { install = installPackages } = {}) {
+  const recipes = COMBINATIONS[name];
+  if (!recipes) {
+    throw new Error(
+      `There is no combination "${name}". The combinations are: ${Object.keys(COMBINATIONS).join(", ")}.`,
+    );
+  }
+  const written = recipes.flatMap((recipe, index) =>
+    applyRecipe(recipe, repository, {
+      install,
+      skipDiffs: index === 0 ? [] : [CONFIG_DIFF_PATH],
+    }),
+  );
+  return [...written, ...applyRecipe(name, repository, { recipesDir: COMBINATIONS_DIR, install })];
 }

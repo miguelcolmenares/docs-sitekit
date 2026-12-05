@@ -17,6 +17,10 @@ const VUE_BASE = "/vue-site/";
 // The same for `svelte-site`, on the sixth port after the one of the generated site.
 const SVELTE_SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 6}`;
 const SVELTE_BASE = "/svelte-site/";
+// The site that has both recipes and a page with the three frameworks (COMBINATIONS in scripts/recipes.mjs): `three-site`, on the
+// seventh port after the one of the generated site.
+const THREE_SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 7}`;
+const THREE_BASE = "/three-site/";
 
 test.use({ baseURL: SITE });
 
@@ -917,5 +921,190 @@ test.describe("recipe svelte-island: a Svelte component next to a React one", ()
     await expect(page.locator("header").getByRole("link", { name: "Docs" })).toBeVisible();
     await expect(page.locator("footer")).toContainText("MIT licensed");
     await expect(page.locator("main#main h1")).toHaveText("Svelte island");
+  });
+});
+
+test.describe("three frameworks: a React, a Vue and a Svelte island on one page", () => {
+  const PAGE = `${THREE_BASE}three-frameworks/`;
+  const COMMAND = "npx docs-sitekit check";
+  test.use({ baseURL: THREE_SITE });
+
+  const vueIsland = (page: Page) =>
+    page.locator("astro-island", { has: page.locator("[data-vue-counter]") });
+  const svelteIsland = (page: Page) =>
+    page.locator("astro-island", { has: page.locator("[data-svelte-counter]") });
+  const reactIsland = (page: Page) => page.locator('astro-island[component-export="CommandBox"]');
+  // A client:visible island is hydrated once it is in view, and Astro takes `ssr` off it when it has. A click before that is lost.
+  // A Svelte island is `display: contents` with a comment before its first element, so Playwright does not call it visible: the
+  // page scrolls to the component inside each island.
+  const hydrated = async (page: Page) => {
+    await page.locator("[data-vue-counter]").scrollIntoViewIfNeeded();
+    await page.locator("[data-svelte-counter]").scrollIntoViewIfNeeded();
+    for (const island of [vueIsland(page), svelteIsland(page), reactIsland(page)]) {
+      await expect(island).not.toHaveAttribute("ssr");
+    }
+  };
+  // The sign of each runtime in a file of the build. The name of a chunk moves with each release, its text does not.
+  const RUNTIMES = {
+    react: "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
+    vue: "__VUE_SSR_SETTERS__",
+    svelte: "svelte.dev/e/hydration_mismatch",
+  };
+  type Runtime = keyof typeof RUNTIMES;
+  /** Open a page and say which of the three runtimes it requested, once the network is quiet. */
+  const runtimesOn = async (page: Page, path: string, scroll: string[] = []) => {
+    const seen = new Set<Runtime>();
+    const pending: Array<Promise<void>> = [];
+    page.on("response", (response) => {
+      if (!/\.m?js(\?|$)/.test(response.url())) return;
+      pending.push(
+        response.text().then((text) => {
+          for (const [name, sign] of Object.entries(RUNTIMES)) {
+            if (text.includes(sign)) seen.add(name as Runtime);
+          }
+        }),
+      );
+    });
+    await page.goto(path);
+    for (const selector of scroll) await page.locator(selector).scrollIntoViewIfNeeded();
+    await page.waitForLoadState("networkidle");
+    await Promise.all(pending);
+    return [...seen].sort();
+  };
+
+  test("is in the HTML the server sends: the three islands, with their slots, with no JavaScript", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ baseURL: THREE_SITE, javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(PAGE);
+    await expect(reactIsland(page).locator("code")).toHaveText(COMMAND);
+    await expect(page.locator("[data-vue-button]")).toHaveText("Add one");
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-vue-note]")).toContainText("named slot of the island");
+    await expect(page.locator("[data-svelte-button]")).toHaveText("Add one");
+    await expect(page.locator("[data-svelte-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-svelte-note]")).toContainText("named slot of the island");
+    await expect(page.locator("[data-svelte-footer]")).toHaveText(
+      "This text is the default slot of the island.",
+    );
+    await context.close();
+  });
+
+  test("hydrates all three: each one works on its own, and the console has no error and no warning", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: THREE_SITE });
+    const logged: string[] = [];
+    page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type()))
+        logged.push(`${message.type()}: ${message.text()}`);
+    });
+    page.on("pageerror", (error) => logged.push(`pageerror: ${error.message}`));
+    await page.goto(PAGE);
+    await hydrated(page);
+    // Hydrating keeps what the server sent.
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-svelte-count]")).toHaveText("Count: 3");
+    await expect(page.locator("[data-svelte-footer]")).toContainText("default slot of the island");
+    // Each island has its own state: a click on one does not move the others.
+    await page.locator("[data-vue-button]").click();
+    await page.locator("[data-vue-button]").click();
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 5");
+    await expect(page.locator("[data-svelte-count]")).toHaveText("Count: 3");
+    await page.locator("[data-svelte-button]").click();
+    await expect(page.locator("[data-svelte-count]")).toHaveText("Count: 4");
+    await expect(page.locator("[data-vue-count]")).toHaveText("Count: 5");
+    await page.getByRole("button", { name: `Copy command: ${COMMAND}` }).click();
+    await expect(reactIsland(page).locator(".sr-only")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(COMMAND);
+    expect(logged).toEqual([]);
+  });
+
+  for (const width of [320, 360, 390]) {
+    test(`does not scroll sideways at ${width} px, and the two buttons are 44 px targets`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto(PAGE);
+      await hydrated(page);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      for (const button of ["[data-vue-button]", "[data-svelte-button]"]) {
+        const box = (await page.locator(button).boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
+      for (const island of [reactIsland(page), vueIsland(page), svelteIsland(page)]) {
+        const area = (await island.locator(":scope > *").first().boundingBox())!;
+        expect(area.x).toBeGreaterThanOrEqual(0);
+        expect(area.x + area.width).toBeLessThanOrEqual(width);
+      }
+      await page.locator("[data-vue-button]").click();
+      await page.locator("[data-svelte-button]").click();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  for (const value of ["dark", "light"] as const) {
+    test(`reaches AA in the ${value} theme, measured, and axe finds no violation on the page`, async ({
+      page,
+    }) => {
+      await theme(page, value);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(PAGE);
+      await hydrated(page);
+      await settle(page);
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(value);
+      const { offenders, checked } = await measureContrast(page);
+      expect(checked).toBeGreaterThan(10);
+      expect(offenders).toEqual([]);
+      const tags = ["wcag2a", "wcag2aa", "wcag21aa"];
+      const onPage = await new AxeBuilder({ page }).withTags(tags).analyze();
+      const serious = onPage.violations.filter(
+        (violation) => violation.impact === "serious" || violation.impact === "critical",
+      );
+      expect(serious.map((violation) => violation.id)).toEqual([]);
+    });
+  }
+
+  test("a page loads the runtime of the islands it has and no other, and a page with no island loads none of the three", async ({
+    page,
+  }) => {
+    const open = async (path: string, scroll: string[] = []) => {
+      const tab = await page.context().newPage();
+      const seen = await runtimesOn(tab, path, scroll);
+      await tab.close();
+      return seen;
+    };
+    // The page with the three islands loads the three. The same detector finds each runtime where it should be, so the
+    // lists below mean something.
+    expect(await open(PAGE, ["[data-vue-counter]", "[data-svelte-counter]"])).toEqual([
+      "react",
+      "svelte",
+      "vue",
+    ]);
+    // A page with an island of one framework loads that runtime, and not the other two frameworks of the site.
+    expect(await open(`${THREE_BASE}vue-island/`, ["[data-vue-counter]"])).toEqual([
+      "react",
+      "vue",
+    ]);
+    expect(await open(`${THREE_BASE}svelte-island/`, ["[data-svelte-counter]"])).toEqual([
+      "react",
+      "svelte",
+    ]);
+    // The home page has a React island of the kit and no Vue or Svelte one.
+    expect(await open(THREE_BASE)).not.toContain("vue");
+    expect(await open(THREE_BASE)).not.toContain("svelte");
+    // A route with no island at all loads none of the three.
+    expect(await open(`${THREE_BASE}docs/getting-started/`)).toEqual([]);
+  });
+
+  test("is a page of the site: its header, its footer and its title", async ({ page }) => {
+    await page.goto(PAGE);
+    await expect(page).toHaveTitle("Three frameworks · three-site");
+    await expect(page.locator("header").getByRole("link", { name: "Docs" })).toBeVisible();
+    await expect(page.locator("footer")).toContainText("MIT licensed");
+    await expect(page.locator("main#main h1")).toHaveText("Three frameworks");
   });
 });

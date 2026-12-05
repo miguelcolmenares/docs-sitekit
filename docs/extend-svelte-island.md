@@ -149,10 +149,26 @@ To reach the page from the header, add it to `nav`. A `nav` replaces the default
 
 `npm run check` (`astro check`) accepts the import of a `.svelte` file that has its extension. With `@astrojs/svelte` 9.1.6 it does not check the props you pass, and it does not read inside the `.svelte` file, so a prop of the wrong type or a type error in its `<script>` is not reported.
 
+## After an upgrade
+
+The guide edits three files of the kit: `package.json`, `package-lock.json` and `astro.config.ts`. `sitekit upgrade` keeps them when the kit did not change them, and when it did, it leaves yours as they are and writes the kit's version next to each as `.sitekit-new`, for you to merge. It never removes the packages, the integration, the `.svelte` files or the page. [A site with its own packages](./upgrading.md#a-site-with-its-own-packages) says how to merge, and that `npm install` comes after. `sitekit check` passes with the `.sitekit-new` files in place.
+
+## Together with Vue and React
+
+A site can have a Svelte island, a Vue island and the React components of the kit on the same page. Each one is rendered on the server and loads its own runtime, and a page that has none of them loads none of the three. The two guides each show a change of `astro.config.ts` against the file of the kit, so when you follow both, write the second change on top of the first: one import for each integration, and both in the same line.
+
+```ts
+integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],
+```
+
+[Use a Vue component](./extend-vue-island.md) has the Vue side.
+
 ## How it is tested
 
 The recipe has a site of its own, because it changes `astro.config.ts` and the guide for another framework changes the same line.
 
 - `scripts/verify-package.mjs` (section 5e, `svelte-island`) applies the guide to a new site made by `init`, installs the two packages from the public registry with no token, and checks that nothing else changed in `package.json` and that the site depends on no `docs-sitekit` package and on no private registry. It runs `sitekit check`, `npm run check` and the build, and runs `sitekit check --dist` on the result.
 - The group `recipe svelte-island` of `e2e/specs/recipes.spec.ts` checks that, without JavaScript, the HTML has the text of the island and the content of both slots. With JavaScript, a click changes the count and the console has no error and no warning. The page does not scroll sideways at 320, 360 and 390 px and the button is a 44 px target. Axe finds no violation in the island and the contrast reaches AA in the dark and the light theme. A page with no Svelte island requests no Svelte file. The React `CommandBox` on the same page still copies.
+- `scripts/verify-package.mjs` also runs `sitekit upgrade --dry-run` on this site (the three files are kept, nothing is written), then an upgrade from a lock that records an earlier kit for the three files: they are left to merge, and the packages and `svelte()` are still there. `src/__tests__/integration/upgrade-framework-site.test.ts` checks the same cases on real files, for this guide and for the Vue one.
 - `src/__tests__/recipes.test.ts` and `src/__tests__/integration/recipes.test.ts` check the packages the guide declares, that the diff applies to the file of the kit, that the island uses only the classes of the tokens, and that its slots are snippets.
+- A third site, `three-site`, has this guide, the Vue guide and a page with a React, a Vue and a Svelte island. `scripts/verify-package.mjs` (section 5f) builds it, and the group `three frameworks` of `e2e/specs/recipes.spec.ts` checks that each island is in the HTML without JavaScript and hydrates with nothing in the console, that the page does not scroll sideways at 320, 360 and 390 px, and that a page that has none of the islands requests no file of React, Vue or Svelte. `e2e/combinations/svelte-and-vue/` holds the change of `astro.config.ts` for the two together.

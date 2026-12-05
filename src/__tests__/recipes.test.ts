@@ -370,6 +370,85 @@ describe("the recipes that have a site of their own", () => {
   });
 });
 
+describe("the combinations of recipes", () => {
+  const combinations = () => constant<Record<string, string[]>>("COMBINATIONS");
+  const own = () => constant<string[]>("OWN_SITE_RECIPES");
+  const folders = () =>
+    readdirSync(join(ROOT, "e2e", "combinations"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  const filesOf = (folder: string, prefix = ""): string[] =>
+    readdirSync(join(folder, prefix), { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? filesOf(folder, `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`],
+    );
+
+  it("are one folder each in e2e/combinations, and every folder there is a combination", () => {
+    expect(Object.keys(combinations()).sort()).toEqual(folders());
+    expect(Object.keys(combinations())).toEqual(["svelte-and-vue"]);
+  });
+
+  it("are not recipes: no guide, and the shared site never gets them", () => {
+    for (const name of Object.keys(combinations())) {
+      expect(recipeNames()).not.toContain(name);
+      expect(GUIDES).not.toContain(`extend-${name}.md`);
+    }
+  });
+
+  it("are made of recipes that have a site of their own, at least two, each one named once", () => {
+    for (const recipes of Object.values(combinations())) {
+      expect(recipes.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(recipes).size).toBe(recipes.length);
+      for (const recipe of recipes) expect(own()).toContain(recipe);
+    }
+  });
+
+  it("skip the diff of astro.config.ts of every recipe but the first, so each of those recipes has one to skip", () => {
+    for (const recipes of Object.values(combinations())) {
+      for (const recipe of recipes) {
+        expect(recipeFiles(recipe).map((file) => file.path)).toContain("site/astro.config.ts.diff");
+      }
+    }
+  });
+
+  it("bring one diff of the config and the page that uses the frameworks together, and nothing else", () => {
+    for (const name of Object.keys(combinations())) {
+      expect(filesOf(join(ROOT, "e2e", "combinations", name)).sort()).toEqual([
+        "site/astro.config.ts.diff",
+        "site/src/pages/three-frameworks.astro",
+      ]);
+    }
+  });
+
+  it("have a diff that adds the import and the integration of the recipes after the first, written against the file the first leaves", () => {
+    const diff = read("e2e/combinations/svelte-and-vue/site/astro.config.ts.diff");
+    const svelte = read("e2e/recipes/svelte-island/site/astro.config.ts.diff");
+    const lines = (text: string, sign: "-" | "+") =>
+      [...text.matchAll(new RegExp(`^\\${sign}(?!\\${sign}\\${sign})(.*)$`, "gm"))].map(
+        (match) => match[1],
+      );
+    // The file the Svelte guide leaves has what the Svelte diff adds, so what this one removes is a line of that file.
+    const afterSvelte = [...read("template/astro.config.ts").split("\n"), ...lines(svelte, "+")];
+    for (const line of lines(diff, "-")) expect(afterSvelte).toContain(line);
+    expect(lines(diff, "+")).toEqual([
+      'import vue from "@astrojs/vue";',
+      "  integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],",
+    ]);
+  });
+
+  it("have a group in the spec, and the guide of the last recipe says so", () => {
+    expect(SPEC).toContain('test.describe("three frameworks:');
+    expect(read("docs/extend-svelte-island.md")).toContain("group `three frameworks`");
+    expect(read("e2e/playwright.config.ts")).toContain("e2e/.build/three-site-repo/site/dist");
+  });
+
+  it("are named by AGENTS.md, with the reason", () => {
+    const text = read("AGENTS.md");
+    expect(text).toContain("COMBINATIONS");
+    for (const name of Object.keys(combinations())) expect(text).toContain(name);
+  });
+});
+
 describe("manifestVerdict, the check of package.json and the lock file after a recipe", () => {
   const entry = (version: string) => ({
     version,

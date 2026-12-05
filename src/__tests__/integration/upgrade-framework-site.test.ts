@@ -18,15 +18,69 @@ import { runCli } from "../../presentation";
 
 const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE_ROOT = join(ROOT, "template");
-const RECIPE = join(ROOT, "e2e", "recipes", "vue-island");
 const current = packagedTemplate(TEMPLATE_ROOT);
 
 jest.setTimeout(60_000);
 
-const PACKAGES = JSON.parse(readFileSync(join(RECIPE, "packages.json"), "utf8"))
-  .dependencies as Record<string, string>;
-const ISLAND = "src/presentation/tools/vue-counter.vue";
-const PAGE = "src/pages/vue-island.astro";
+/**
+ * The sites that add a framework, and what each one puts in the site. `name` is how the guide and the report call it. A site with
+ * one framework is one recipe. The site with both is the two recipes and the combination (scripts/recipes.mjs, COMBINATIONS).
+ */
+interface Framework {
+  name: string;
+  recipes: string[];
+  combination?: string;
+  /** The words of the frameworks: `svelte` for the import, the integration and the package `@astrojs/svelte`. */
+  words: string[];
+  islands: string[];
+  pages: string[];
+  extensions: string[];
+}
+const ISLAND = (word: string, extension: string) =>
+  `src/presentation/tools/${word}-counter${extension}`;
+const FRAMEWORKS: Framework[] = [
+  {
+    name: "Vue",
+    recipes: ["vue-island"],
+    words: ["vue"],
+    islands: [ISLAND("vue", ".vue")],
+    pages: ["src/pages/vue-island.astro"],
+    extensions: [".vue"],
+  },
+  {
+    name: "Svelte",
+    recipes: ["svelte-island"],
+    words: ["svelte"],
+    islands: [ISLAND("svelte", ".svelte")],
+    pages: ["src/pages/svelte-island.astro"],
+    extensions: [".svelte"],
+  },
+  {
+    name: "Svelte and Vue",
+    recipes: ["svelte-island", "vue-island"],
+    combination: "svelte-and-vue",
+    words: ["svelte", "vue"],
+    islands: [ISLAND("svelte", ".svelte"), ISLAND("vue", ".vue")],
+    pages: [
+      "src/pages/svelte-island.astro",
+      "src/pages/vue-island.astro",
+      "src/pages/three-frameworks.astro",
+    ],
+    extensions: [".svelte", ".vue"],
+  },
+];
+
+const importLine = (word: string) => `import ${word} from "@astrojs/${word}";`;
+const recipePath = (name: string, ...path: string[]) => join(ROOT, "e2e", "recipes", name, ...path);
+/** The packages the recipes of a site declare, as { name: range }. */
+const packagesOf = ({ recipes }: Framework) =>
+  Object.assign(
+    {},
+    ...recipes.map(
+      (recipe) =>
+        JSON.parse(readFileSync(recipePath(recipe, "packages.json"), "utf8")).dependencies,
+    ),
+  ) as Record<string, string>;
 const MANIFESTS = ["package.json", "package-lock.json"];
 const CONFIG = "astro.config.ts";
 const KIT_FILES = [...MANIFESTS, CONFIG];
@@ -117,10 +171,11 @@ function snapshot(directory: string, prefix = ""): Record<string, string> {
 }
 
 /**
- * Make the site with a kit, then add Vue to it as the guide says: the files of the recipe, its diff of `astro.config.ts`, and
- * the two packages in the manifest and the lock, as `npm install` writes them (the test makes no request to the network).
+ * Make the site with a kit, then add the framework to it as its guide says: the files of the recipe, its diff of `astro.config.ts`,
+ * and the two packages in the manifest and the lock, as `npm install` writes them (the test makes no request to the network).
  */
-function vueSite(kit: TemplateSource, { extensions = false } = {}) {
+function frameworkSite(framework: Framework, kit: TemplateSource, { extensions = false } = {}) {
+  const packages = packagesOf(framework);
   initSite(
     { fs: nodeFileSystem, env: nodeEnvironment, template: kit, hash: sha256 },
     { root: repo, siteDir: "site" },
@@ -132,63 +187,86 @@ function vueSite(kit: TemplateSource, { extensions = false } = {}) {
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "A site made by init");
 
-  cpSync(join(RECIPE, "site", "src"), at("src"), { recursive: true });
-  git(repo, "apply", join(RECIPE, "site", "astro.config.ts.diff"));
+  // Each recipe brings its files. The first one brings its diff of the config. The others bring theirs against the file of the kit,
+  // which does not apply after the first, so a combination brings one that does (applyCombination does the same).
+  for (const recipe of framework.recipes) {
+    cpSync(recipePath(recipe, "site", "src"), at("src"), { recursive: true });
+  }
+  git(repo, "apply", recipePath(framework.recipes[0]!, "site", "astro.config.ts.diff"));
+  if (framework.combination) {
+    const folder = join(ROOT, "e2e", "combinations", framework.combination, "site");
+    cpSync(join(folder, "src"), at("src"), { recursive: true });
+    git(repo, "apply", join(folder, "astro.config.ts.diff"));
+  }
   if (extensions) {
     writeFileSync(
       at(CONFIG),
       read(CONFIG).replace(
         "vite: { plugins: [tailwindcss()] },",
-        'vite: { plugins: [tailwindcss()], resolve: { extensions: [".mjs", ".js", ".ts", ".vue"] } },',
+        `vite: { plugins: [tailwindcss()], resolve: { extensions: ${extensionsOf(framework)} } },`,
       ),
     );
   }
   const json = JSON.parse(read("package.json"));
-  Object.assign(json.dependencies, PACKAGES);
+  Object.assign(json.dependencies, packages);
   writeFileSync(at("package.json"), `${JSON.stringify(json, null, 2)}\n`);
   const lock = JSON.parse(read("package-lock.json"));
-  for (const [name, range] of Object.entries(PACKAGES)) {
+  for (const [name, range] of Object.entries(packages)) {
     lock.packages[`node_modules/${name}`] = { version: range.replace(/^\D+/, "") };
   }
   writeFileSync(at("package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
   git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", "Add Vue");
+  git(repo, "commit", "-q", "-m", `Add ${framework.name}`);
 }
 
 beforeEach(() => {
-  repo = mkdtempSync(join(tmpdir(), "sitekit-upgrade-vue-"));
+  repo = mkdtempSync(join(tmpdir(), "sitekit-upgrade-framework-"));
   site = join(repo, "site");
   git(repo, "init", "-q", "-b", "main");
-  git(repo, "remote", "add", "origin", "https://github.com/demo/vue-site.git");
+  git(repo, "remote", "add", "origin", "https://github.com/demo/framework-site.git");
   writeFileSync(
     join(repo, "package.json"),
     JSON.stringify({
-      name: "vue-site",
+      name: "framework-site",
       version: "1.0.0",
       description: "A project.",
       license: "MIT",
     }),
   );
-  writeFileSync(join(repo, "README.md"), "# Vue site\n\nA project.\n");
+  writeFileSync(join(repo, "README.md"), "# Framework site\n\nA project.\n");
   mkdirSync(join(repo, "docs"));
   writeFileSync(join(repo, "docs", "start.md"), "# Start\n\nInstall it.\n");
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
+/** The `resolve.extensions` a site of its own adds to the config, as the text of the array. */
+const extensionsOf = ({ extensions }: Framework) =>
+  JSON.stringify([".mjs", ".js", ".ts", ...extensions]).replace(/,/g, ", ");
+
 /** Nothing the site added is gone: the packages, the integration, the island and the page. */
-function expectVueSiteIntact(before: Record<string, string>) {
-  expect(manifest().dependencies).toMatchObject(PACKAGES);
+function expectSiteIntact(framework: Framework, before: Record<string, string>) {
+  const packages = packagesOf(framework);
+  expect(manifest().dependencies).toMatchObject(packages);
   expect(lockPackages()).toEqual(
-    expect.arrayContaining(Object.keys(PACKAGES).map((name) => `node_modules/${name}`)),
+    expect.arrayContaining(Object.keys(packages).map((name) => `node_modules/${name}`)),
   );
-  expect(read(CONFIG)).toContain('import vue from "@astrojs/vue";');
-  expect(read(CONFIG)).toContain("vue()");
-  for (const path of [...KIT_FILES, ISLAND, PAGE]) expect(read(path)).toBe(before[`site/${path}`]);
+  for (const word of framework.words) {
+    expect(read(CONFIG)).toContain(importLine(word));
+    expect(read(CONFIG)).toContain(`${word}()`);
+  }
+  for (const path of [...KIT_FILES, ...framework.islands, ...framework.pages]) {
+    expect(read(path)).toBe(before[`site/${path}`]);
+  }
 }
 
-describe("sitekit upgrade on a site with Vue islands", () => {
+describe.each(FRAMEWORKS)("sitekit upgrade on a site with $name islands", (framework) => {
+  const packages = packagesOf(framework);
+  const siteWith = (kit: TemplateSource, options?: { extensions?: boolean }) =>
+    frameworkSite(framework, kit, options);
+  const expectIntact = (before: Record<string, string>) => expectSiteIntact(framework, before);
+
   it("keeps every file and has nothing to merge when the kit changed nothing", () => {
-    vueSite(current);
+    siteWith(current);
     const before = snapshot(repo);
     const { code, out } = sitekit("upgrade");
     expect(code).toBe(0);
@@ -197,11 +275,11 @@ describe("sitekit upgrade on a site with Vue islands", () => {
     expect(out).toContain("0 replaced, 0 added, 3 kept, 0 to merge");
     expect(out).not.toContain(".sitekit-new");
     expect(snapshot(repo)).toEqual(before);
-    expectVueSiteIntact(before);
+    expectIntact(before);
   });
 
   it("leaves the manifest and the lock to merge when the kit bumps a dependency", () => {
-    vueSite(earlierKit(["dependency"]));
+    siteWith(earlierKit(["dependency"]));
     const before = snapshot(repo);
     const { code, out } = sitekit("upgrade");
     expect(code).toBe(0);
@@ -211,37 +289,39 @@ describe("sitekit upgrade on a site with Vue islands", () => {
     expect(out).toContain("run `npm install` in site/");
     for (const path of MANIFESTS) {
       expect(existsSync(at(`${path}.sitekit-new`))).toBe(true);
-      expect(read(`${path}.sitekit-new`)).not.toContain("@astrojs/vue");
+      for (const word of framework.words) {
+        expect(read(`${path}.sitekit-new`)).not.toContain(`@astrojs/${word}`);
+      }
     }
     expect(existsSync(at(`${CONFIG}.sitekit-new`))).toBe(false);
     expect(JSON.parse(read("package.json.sitekit-new")).dependencies.zod).toBe(
       JSON.parse(readFileSync(join(TEMPLATE_ROOT, "package.json"), "utf8")).dependencies.zod,
     );
-    expectVueSiteIntact(before);
+    expectIntact(before);
     expect(sitekit("check").out).toMatch(/Safe to publish/);
   });
 
   it("leaves astro.config.ts to merge when the kit changes it", () => {
-    vueSite(earlierKit(["config"]));
+    siteWith(earlierKit(["config"]));
     const before = snapshot(repo);
     const { out } = sitekit("upgrade");
     expect(out).toContain("! site/astro.config.ts (you and the kit both changed it");
     expect(out).toContain("= site/package.json");
     expect(out).not.toContain("run `npm install`");
     expect(read(`${CONFIG}.sitekit-new`)).toBe(readFileSync(join(TEMPLATE_ROOT, CONFIG), "utf8"));
-    expect(read(`${CONFIG}.sitekit-new`)).not.toContain("vue");
+    for (const word of framework.words) expect(read(`${CONFIG}.sitekit-new`)).not.toContain(word);
     for (const path of MANIFESTS) expect(existsSync(at(`${path}.sitekit-new`))).toBe(false);
-    expectVueSiteIntact(before);
+    expectIntact(before);
     expect(sitekit("check").out).toMatch(/Safe to publish/);
   });
 
   it("leaves all three to merge when the kit changed all three, and still touches nothing of the site", () => {
-    vueSite(earlierKit(["dependency", "config"]));
+    siteWith(earlierKit(["dependency", "config"]));
     const before = snapshot(repo);
     const { out } = sitekit("upgrade");
     expect(out).toContain("0 replaced, 0 added, 0 kept, 3 to merge");
     for (const path of KIT_FILES) expect(existsSync(at(`${path}.sitekit-new`))).toBe(true);
-    expectVueSiteIntact(before);
+    expectIntact(before);
     // Only the three companions and the lock are new or changed: the island, the page and the content are as they were.
     const after = snapshot(repo);
     const changed = Object.keys({ ...before, ...after }).filter(
@@ -262,16 +342,16 @@ describe("sitekit upgrade on a site with Vue islands", () => {
       rmSync(site, { recursive: true, force: true });
       git(repo, "add", "-A");
       git(repo, "commit", "-q", "--allow-empty", "-m", "Start again");
-      vueSite(changes.length === 0 ? current : earlierKit(changes), { extensions: true });
+      siteWith(changes.length === 0 ? current : earlierKit(changes), { extensions: true });
       const before = snapshot(repo);
       sitekit("upgrade");
-      expect(read(CONFIG)).toContain('extensions: [".mjs", ".js", ".ts", ".vue"]');
-      expectVueSiteIntact(before);
+      expect(read(CONFIG)).toContain(`extensions: ${extensionsOf(framework)}`);
+      expectIntact(before);
     }
   });
 
   it("writes nothing in a dry run and says what it would leave to merge", () => {
-    vueSite(earlierKit(["dependency", "config"]));
+    siteWith(earlierKit(["dependency", "config"]));
     const before = snapshot(repo);
     const { code, out } = sitekit("upgrade", "--dry-run");
     expect(code).toBe(0);
@@ -281,7 +361,7 @@ describe("sitekit upgrade on a site with Vue islands", () => {
   });
 
   it("finds the same conflicts at the next upgrade, and the site is still intact", () => {
-    vueSite(earlierKit(["dependency"]));
+    siteWith(earlierKit(["dependency"]));
     sitekit("upgrade");
     git(repo, "add", "-A");
     git(repo, "commit", "-q", "-m", "Upgrade");
@@ -289,11 +369,11 @@ describe("sitekit upgrade on a site with Vue islands", () => {
     const { out } = sitekit("upgrade");
     expect(out).toContain("! site/package.json");
     expect(out).toContain("! site/package-lock.json");
-    expectVueSiteIntact(before);
+    expectIntact(before);
   });
 
   it("never removes a package the site added, whatever the kit changes in its dependencies", () => {
-    vueSite(earlierKit(["dependency"]));
+    siteWith(earlierKit(["dependency"]));
     const json = JSON.parse(read("package.json"));
     json.dependencies["date-fns"] = "^4.1.0";
     json.devDependencies["@types/own"] = "^1.0.0";
@@ -302,12 +382,12 @@ describe("sitekit upgrade on a site with Vue islands", () => {
     git(repo, "commit", "-q", "-m", "More packages");
     sitekit("upgrade");
     const after = JSON.parse(read("package.json"));
-    expect(after.dependencies).toMatchObject({ ...PACKAGES, "date-fns": "^4.1.0" });
+    expect(after.dependencies).toMatchObject({ ...packages, "date-fns": "^4.1.0" });
     expect(after.devDependencies["@types/own"]).toBe("^1.0.0");
   });
 
   it("passes sitekit check on the site, with the files to merge next to it", () => {
-    vueSite(earlierKit(["dependency", "config"]));
+    siteWith(earlierKit(["dependency", "config"]));
     sitekit("upgrade");
     const { code, out, err } = sitekit("check");
     expect(err).toBe("");

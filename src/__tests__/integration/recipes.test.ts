@@ -168,13 +168,18 @@ describe("a recipe that declares packages", () => {
   /**
    * Apply a recipe from the temporary folder with an installer that edits the two files as npm does and writes down how
    * it was called, so the network is not needed. Returns what applyRecipe returned, or the message it threw.
+   * `skipDiffs` is passed to applyRecipe, and `combination` applies the combination of that name with applyCombination instead.
    */
-  const applyFrom = (name: string, recipesDir = recipes) => {
+  const applyFrom = (
+    name: string,
+    recipesDir = recipes,
+    { skipDiffs = [], combination = false }: { skipDiffs?: string[]; combination?: boolean } = {},
+  ) => {
     const script = [
       `import { readFileSync, writeFileSync, appendFileSync } from "node:fs";`,
       `import { join } from "node:path";`,
       `const module = await import(${JSON.stringify(pathToFileURL(RECIPES).href)});`,
-      `const [name, repository, recipesDir, log] = JSON.parse(process.argv[1]);`,
+      `const [name, repository, recipesDir, log, skipDiffs, combination] = JSON.parse(process.argv[1]);`,
       `const install = (folder, packages) => {`,
       `  appendFileSync(log, JSON.stringify({ folder, packages }) + "\\n");`,
       `  const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));`,
@@ -188,7 +193,10 @@ describe("a recipe that declares packages", () => {
       `  writeFileSync(join(folder, "package-lock.json"), JSON.stringify(lock, null, 2));`,
       `};`,
       `try {`,
-      `  process.stdout.write(JSON.stringify({ written: module.applyRecipe(name, repository, { recipesDir, install }) }));`,
+      `  const written = combination`,
+      `    ? module.applyCombination(name, repository, { install })`,
+      `    : module.applyRecipe(name, repository, { recipesDir, install, skipDiffs });`,
+      `  process.stdout.write(JSON.stringify({ written }));`,
       `} catch (error) {`,
       `  process.stdout.write(JSON.stringify({ error: error.message }));`,
       `}`,
@@ -199,7 +207,14 @@ describe("a recipe that declares packages", () => {
         "--input-type=module",
         "-e",
         script,
-        JSON.stringify([name, repo, recipesDir, join(recipes, "install.log")]),
+        JSON.stringify([
+          name,
+          repo,
+          recipesDir,
+          join(recipes, "install.log"),
+          skipDiffs,
+          combination,
+        ]),
       ],
       { encoding: "utf8" },
     );
@@ -449,6 +464,133 @@ describe("a recipe that declares packages", () => {
       expect(island).toContain("{@render note?.()}");
       expect(island).toContain("{@render children?.()}");
       expect(island).not.toContain("<slot");
+    });
+  });
+  describe("the combination svelte-and-vue, the three frameworks on one site", () => {
+    const CONFIG = "site/astro.config.ts";
+    const SVELTE_PACKAGES = { "@astrojs/svelte": "^9.1.6", svelte: "^5.60.2" };
+    const VUE_PACKAGES = { "@astrojs/vue": "^7.1.6", vue: "^3.5.47" };
+    beforeEach(() => mkdirSync(recipes, { recursive: true }));
+
+    /** The file of the kit with the diff of one recipe applied, as a reader of that guide has it. */
+    const withRecipeDiff = (name: string) => {
+      const folder = mkdtempSync(join(tmpdir(), "sitekit-diff-"));
+      try {
+        write(join(folder, CONFIG), readFileSync(join(TEMPLATE_ROOT, "astro.config.ts"), "utf8"));
+        git(folder, "init", "-q", "-b", "main");
+        git(folder, "apply", join(RECIPES_DIR, name, "site", "astro.config.ts.diff"));
+        return readFileSync(join(folder, CONFIG), "utf8");
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    };
+
+    it("writes both recipes and the page, installs the packages of both, and the site passes check", () => {
+      const before = manifestsOf();
+      const result = applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      expect(result.written).toEqual([
+        CONFIG,
+        "site/src/pages/svelte-island.astro",
+        "site/src/presentation/tools/svelte-counter.svelte",
+        "site/src/pages/vue-island.astro",
+        "site/src/presentation/tools/vue-counter.vue",
+        CONFIG,
+        "site/src/pages/three-frameworks.astro",
+      ]);
+      expect(installs()).toEqual([
+        { folder: site, packages: SVELTE_PACKAGES },
+        { folder: site, packages: VUE_PACKAGES },
+      ]);
+      expect(verdict(before, manifestsOf(), { ...SVELTE_PACKAGES, ...VUE_PACKAGES })).toEqual({
+        ok: true,
+        problems: [],
+      });
+      const page = readFileSync(join(repo, "site/src/pages/three-frameworks.astro"), "utf8");
+      expect(page).toContain('from "@/presentation/tools/svelte-counter.svelte"');
+      expect(page).toContain('from "@/presentation/tools/vue-counter.vue"');
+      expect(page).toContain('<CommandBox command="npx docs-sitekit check" client:load />');
+      const check = sitekit("check");
+      expect(check.err).toBe("");
+      expect(check.out).toMatch(/Safe to publish/);
+    });
+
+    it("leaves one config with the three integrations, in the order of the kit's line", () => {
+      applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      const config = readFileSync(join(repo, CONFIG), "utf8");
+      expect(config).toContain('import react from "@astrojs/react";');
+      expect(config).toContain('import svelte from "@astrojs/svelte";');
+      expect(config).toContain('import vue from "@astrojs/vue";');
+      expect(config).toContain(
+        "integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],",
+      );
+      expect(config.match(/integrations:/g)).toHaveLength(1);
+    });
+
+    it("adds to the kit's file what each recipe adds, and nothing else: the config is the two guides put together", () => {
+      applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      const combined = readFileSync(join(repo, CONFIG), "utf8");
+      // Take the Vue lines out and it is the file of the Svelte guide. Take the Svelte lines out and it is the file of the Vue guide.
+      expect(combined.replace('import vue from "@astrojs/vue";\n', "").replace("vue(), ", "")).toBe(
+        withRecipeDiff("svelte-island"),
+      );
+      expect(
+        combined.replace('import svelte from "@astrojs/svelte";\n', "").replace("svelte(), ", ""),
+      ).toBe(withRecipeDiff("vue-island"));
+    });
+
+    it("applies the diff of the second recipe to the file of the kit, and not to the file the first one left", () => {
+      // This is why the combination exists: the guide of Vue is a diff against the kit, and it fails after the guide of Svelte.
+      applyFrom("svelte-island", RECIPES_DIR);
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR);
+      expect(written).toBeUndefined();
+      expect(error).toMatch(/^Recipe "vue-island": site\/astro\.config\.ts\.diff does not apply/);
+    });
+
+    it("skips only the diff it is told to skip, and the rest of the recipe is written", () => {
+      applyFrom("svelte-island", RECIPES_DIR);
+      const result = applyFrom("vue-island", RECIPES_DIR, {
+        skipDiffs: ["site/astro.config.ts.diff"],
+      });
+      expect(result.written).toEqual([
+        "site/src/pages/vue-island.astro",
+        "site/src/presentation/tools/vue-counter.vue",
+      ]);
+      expect(readFileSync(join(repo, CONFIG), "utf8")).not.toContain("vue()");
+    });
+
+    it("refuses to skip a file that is not a diff of the recipe, names its diffs, and writes nothing", () => {
+      const { error, written } = applyFrom("vue-island", RECIPES_DIR, {
+        skipDiffs: ["site/src/pages/vue-island.astro"],
+      });
+      expect(written).toBeUndefined();
+      expect(error).toBe(
+        'Recipe "vue-island": there is no diff "site/src/pages/vue-island.astro" to skip. Its diffs are: site/astro.config.ts.diff.',
+      );
+      expect(existsSync(join(repo, "site/src/pages/vue-island.astro"))).toBe(false);
+      expect(installs()).toEqual([]);
+    });
+
+    it("says which combinations there are when the name is not one", () => {
+      const { error } = applyFrom("svelte-and-react", RECIPES_DIR, { combination: true });
+      expect(error).toBe(
+        'There is no combination "svelte-and-react". The combinations are: svelte-and-vue.',
+      );
+    });
+
+    it("says which file does not apply when astro.config.ts is not the one of the kit", () => {
+      const path = join(repo, CONFIG);
+      writeFileSync(
+        path,
+        readFileSync(path, "utf8").replace(
+          "integrations: [react(), ",
+          "integrations: [react(), x(), ",
+        ),
+      );
+      const { error, written } = applyFrom("svelte-and-vue", RECIPES_DIR, { combination: true });
+      expect(written).toBeUndefined();
+      expect(error).toMatch(
+        /^Recipe "svelte-island": site\/astro\.config\.ts\.diff does not apply/,
+      );
     });
   });
 });

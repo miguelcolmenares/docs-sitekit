@@ -75,10 +75,12 @@ so the next upgrade finds the same conflict until your file is the new version.
 
 ## A site with its own packages
 
-A site that adds a framework, such as the two packages of [Use a Vue component](./extend-vue-island.md), has edited three files of the kit:
-`package.json` and `package-lock.json`, which now list the packages, and `astro.config.ts`, which has the integration (`vue()`) and, if you
-added one, a `resolve.extensions`. The upgrade compares them like any other file, and none of the packages, the `.vue` files or the pages you
-added is ever removed or edited: they are not in the kit's list of files.
+A site that adds a framework, such as the two packages of [Use a Vue component](./extend-vue-island.md) or of
+[Use a Svelte component](./extend-svelte-island.md), has edited three files of the kit: `package.json` and `package-lock.json`, which now
+list the packages, and `astro.config.ts`, which has the integration (`vue()` or `svelte()`) and, if you added one, a `resolve.extensions`.
+The upgrade compares them like any other file, and none of the packages, the `.vue` and `.svelte` files or the pages you added is ever
+removed or edited: they are not in the kit's list of files. A site with both frameworks is the same case: the same three files, with both
+packages and both integrations in them.
 
 | What the kit did to the file since your lock | What the report shows                           | What you do                                  |
 | -------------------------------------------- | ----------------------------------------------- | -------------------------------------------- |
@@ -96,8 +98,8 @@ To merge:
    diff site/package.json site/package.json.sitekit-new
    ```
 
-2. Do the same for `site/astro.config.ts`: keep the `import`, `vue()` in `integrations` and any `resolve.extensions`, and bring in what the
-   kit changed.
+2. Do the same for `site/astro.config.ts`: keep the `import` and the integration (`vue()`, `svelte()`) in `integrations`, and any
+   `resolve.extensions`, and bring in what the kit changed.
 3. **Do not merge the lock by hand.** Delete `package-lock.json.sitekit-new`, then run `npm install` in `site/`. It writes a lock for the
    manifest you merged, with your packages and the kit's new ranges. `npm install` comes after the merge of `package.json`, not before.
 4. Delete the other `.sitekit-new` files, run `npm run check` and `npm run build` in `site/`, and run `npx docs-sitekit check`.

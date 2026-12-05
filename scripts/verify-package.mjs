@@ -21,7 +21,9 @@ import {
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import {
+  COMBINATIONS,
   OWN_SITE_RECIPES,
+  applyCombination,
   applyRecipe,
   declaredPackages,
   independenceProblems,
@@ -1734,7 +1736,7 @@ console.log("5e/6 Recipes that add a framework: each one on a site of its own");
 // OWN_SITE_RECIPES in recipes.mjs). Each one gets a repository of its own, which a Playwright server serves
 // (e2e/playwright.config.ts) and the group `recipe <name>` of e2e/specs/recipes.spec.ts drives.
 // For each one: the repository it is built in, what its page has in the HTML, the sign of the framework's runtime in a file of
-// the build (the home page must load no such file), and whether the upgrade checks of #133 run on it. Svelte joins them in #145.
+// the build (the home page must load no such file). Each one also runs the upgrade checks of #133 and #145.
 const OWN_SITES = {
   "vue-island": {
     repository: "vue-site",
@@ -1744,7 +1746,6 @@ const OWN_SITES = {
     count: /data-vue-count[^>]*>Count: 3</,
     island: /component-url="[^"]*vue-counter\.[^"]*\.js"/,
     isRuntime: (file) => /vue|runtime-core/i.test(file),
-    upgrade: true,
   },
   "svelte-island": {
     repository: "svelte-site",
@@ -1755,9 +1756,80 @@ const OWN_SITES = {
     island: /component-url="[^"]*svelte-counter\.[^"]*\.js"/,
     // The runtime chunk is called `client.<hash>.js`, like the one of React, so its text tells it apart.
     isRuntime: (file, text) => text.includes("svelte.dev/e/hydration_mismatch"),
-    upgrade: false,
   },
 };
+/**
+ * The upgrade checks of #133 and #145 on a site that added frameworks: `name` labels the checks, `declared` is { package: range }
+ * of what the recipes added, `integrations` the calls in `astro.config.ts` (`vue()`), and `before` the manifests of the site as
+ * `init` made it. `kit` runs the CLI in the repository.
+ */
+function upgradeChecks(name, { repository, siteFolder, kit, before, declared, integrations }) {
+  // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
+  // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
+  const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
+  const repositoryText = () =>
+    Object.fromEntries(
+      listFiles(repository)
+        .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
+        .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
+    );
+  const beforeUpgrade = repositoryText();
+  check(
+    `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
+    () => {
+      const out = kit(["upgrade", "--dry-run"]);
+      assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
+      assert(!out.includes(".sitekit-new"), `got: ${out}`);
+      assert(
+        JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
+        "a dry run changed the repository",
+      );
+    },
+  );
+  check(
+    `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
+    () => {
+      // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
+      const lockFile = join(siteFolder, ".sitekit.json");
+      const lock = JSON.parse(readFileSync(lockFile, "utf8"));
+      for (const path of KIT_FILES_EDITED) {
+        lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
+      }
+      writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+      const out = kit(["upgrade", "--apply"]);
+      assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
+      assert(
+        /run `npm install` in site\//.test(out),
+        "the report does not say that npm install comes next",
+      );
+      const after = repositoryText();
+      for (const path of KIT_FILES_EDITED) {
+        assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
+        assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
+        // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
+        const theirs = after[`site/${path}.sitekit-new`];
+        for (const added of Object.keys(declared)) {
+          assert(
+            !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
+            `${path}.sitekit-new has ${added}, so it is not the kit's`,
+          );
+        }
+      }
+      for (const [path, text] of Object.entries(beforeUpgrade)) {
+        if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
+      }
+      const verdict = manifestVerdict(before, readManifests(siteFolder), declared);
+      assert(verdict.ok, verdict.problems.join("\n"));
+      for (const integration of integrations) {
+        assert(
+          after["site/astro.config.ts"].includes(integration),
+          `${integration} is gone from astro.config.ts`,
+        );
+      }
+    },
+  );
+}
+
 check(
   "framework recipes: each one has a site here, and every site here is a recipe that has one",
   () => {
@@ -1794,74 +1866,14 @@ for (const [name, own] of Object.entries(OWN_SITES)) {
     const problems = independenceProblems(readManifests(siteFolder).text);
     assert(problems.length === 0, problems.join("; "));
   });
-  if (own.upgrade) {
-    // The site has edited three files of the kit: package.json, package-lock.json and astro.config.ts. An upgrade must keep them
-    // when the kit did not change them, and leave them as they are, with the kit's version next to them, when it did (#133).
-    const KIT_FILES_EDITED = ["package.json", "package-lock.json", "astro.config.ts"];
-    const repositoryText = () =>
-      Object.fromEntries(
-        listFiles(repository)
-          .filter((file) => !/[\\/](\.git|node_modules|dist|\.astro)[\\/]/.test(file))
-          .map((file) => [file.slice(repository.length + 1), readFileSync(file, "utf8")]),
-      );
-    const beforeUpgrade = repositoryText();
-    check(
-      `${name}: sitekit upgrade --dry-run keeps the three files, has nothing to merge and writes nothing`,
-      () => {
-        const out = ownKit(["upgrade", "--dry-run"]);
-        assert(/3 kept, 0 to merge/.test(out), `got: ${out}`);
-        assert(!out.includes(".sitekit-new"), `got: ${out}`);
-        assert(
-          JSON.stringify(repositoryText()) === JSON.stringify(beforeUpgrade),
-          "a dry run changed the repository",
-        );
-      },
-    );
-    check(
-      `${name}: an upgrade from an earlier kit leaves the three files to merge, and the site keeps its packages and its integration`,
-      () => {
-        // A lock that records the three files as an earlier kit wrote them: the kit has changed them since, and so has the site.
-        const lockFile = join(siteFolder, ".sitekit.json");
-        const lock = JSON.parse(readFileSync(lockFile, "utf8"));
-        for (const path of KIT_FILES_EDITED) {
-          lock.files[path] = createHash("sha256").update(`an earlier ${path}`).digest("hex");
-        }
-        writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
-        const out = ownKit(["upgrade", "--apply"]);
-        assert(/0 kept, 3 to merge/.test(out), `got: ${out}`);
-        assert(
-          /run `npm install` in site\//.test(out),
-          "the report does not say that npm install comes next",
-        );
-        const after = repositoryText();
-        for (const path of KIT_FILES_EDITED) {
-          assert(after[`site/${path}`] === beforeUpgrade[`site/${path}`], `${path} was changed`);
-          assert(`site/${path}.sitekit-new` in after, `no ${path}.sitekit-new`);
-          // The kit's version has none of the packages the site added (the lock names them as node_modules/<name>).
-          const theirs = after[`site/${path}.sitekit-new`];
-          for (const added of Object.keys(declaredPackages(name))) {
-            assert(
-              !theirs.includes(`"${added}"`) && !theirs.includes(`node_modules/${added}"`),
-              `${path}.sitekit-new has ${added}, so it is not the kit's`,
-            );
-          }
-        }
-        for (const [path, text] of Object.entries(beforeUpgrade)) {
-          if (!path.endsWith(".sitekit.json")) assert(after[path] === text, `${path} was changed`);
-        }
-        const verdict = manifestVerdict(
-          ownBefore,
-          readManifests(siteFolder),
-          declaredPackages(name),
-        );
-        assert(verdict.ok, verdict.problems.join("\n"));
-        assert(
-          after["site/astro.config.ts"].includes(own.integration),
-          `${own.integration} is gone from astro.config.ts`,
-        );
-      },
-    );
-  }
+  upgradeChecks(name, {
+    repository,
+    siteFolder,
+    kit: ownKit,
+    before: ownBefore,
+    declared: declaredPackages(name),
+    integrations: [own.integration],
+  });
   check(`${name}: sitekit check passes`, () => {
     assert(/Safe to publish/.test(ownKit(["check"])), "not safe");
   });
@@ -1914,6 +1926,126 @@ for (const [name, own] of Object.entries(OWN_SITES)) {
     assert(/Safe to publish/.test(ownKit(["check", "--dist", "site/dist"])), "check --dist failed");
   });
 }
+
+console.log("5e/6 One site with React, Vue and Svelte: the combination of the two recipes");
+// The two recipes of the sites above, applied to one site (`applyCombination`, see COMBINATIONS in recipes.mjs): the guides keep
+// a diff of `astro.config.ts` against the file of the kit, so the second one is replaced by the diff in e2e/combinations/. The
+// page `three-frameworks` has one island of each framework. e2e/specs/recipes.spec.ts (group `three frameworks`) drives the site.
+const COMBINATION = "svelte-and-vue";
+const THREE_RECIPES = COMBINATIONS[COMBINATION] ?? [];
+const threeName = "three-site";
+const threeRepository = join(WORK, `${threeName}-repo`);
+const threeFolder = join(threeRepository, "site");
+const threeKit = (args) => run("node", [CLI, ...args], { cwd: threeRepository });
+// The sign of each runtime in a file of the build: a chunk is called `client.<hash>.js` for React and for Svelte, so the name tells nothing.
+const RUNTIME_SIGNS = {
+  React: "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
+  Vue: "__VUE_SSR_SETTERS__",
+  Svelte: "svelte.dev/e/hydration_mismatch",
+};
+check(
+  "the combinations: there is one, and each recipe of it is a recipe that has a site here",
+  () => {
+    assert(JSON.stringify(Object.keys(COMBINATIONS)) === JSON.stringify([COMBINATION]), "changed");
+    assert(THREE_RECIPES.length > 1, `${COMBINATION} has ${THREE_RECIPES}`);
+    for (const recipe of THREE_RECIPES) assert(recipe in OWN_SITES, `${recipe} has no site here`);
+  },
+);
+writeRecipeProject(threeRepository, threeName);
+threeKit(["init"]);
+const threeConfigPath = join(threeFolder, "sitekit.config.json");
+const threeConfig = JSON.parse(readFileSync(threeConfigPath, "utf8"));
+threeConfig.deploy.repositoryVisibility = "public";
+writeFileSync(threeConfigPath, `${JSON.stringify(threeConfig, null, 2)}\n`);
+const threeBefore = readManifests(threeFolder);
+gitIn(threeRepository, ["add", "-A"]);
+gitIn(threeRepository, ["commit", "-q", "-m", "A site made by init"], "2026-10-28T12:00:00Z");
+
+applyCombination(COMBINATION, threeRepository);
+const threeDeclared = Object.assign({}, ...THREE_RECIPES.map((recipe) => declaredPackages(recipe)));
+check(`${COMBINATION}: the packages of both recipes are the only change to the manifests`, () => {
+  assert(Object.keys(threeDeclared).length === 4, `declared: ${Object.keys(threeDeclared)}`);
+  const verdict = manifestVerdict(threeBefore, readManifests(threeFolder), threeDeclared);
+  assert(verdict.ok, verdict.problems.join("\n"));
+});
+check(`${COMBINATION}: the site depends on no sitekit package and on no private registry`, () => {
+  const problems = independenceProblems(readManifests(threeFolder).text);
+  assert(problems.length === 0, problems.join("; "));
+});
+check(`${COMBINATION}: astro.config.ts has the three integrations once each`, () => {
+  const config = readFileSync(join(threeFolder, "astro.config.ts"), "utf8");
+  assert(
+    config.includes("integrations: [react(), svelte(), vue(), sitemap(), reportFindings()],"),
+    "the line of integrations is not the one of the three",
+  );
+  assert((config.match(/integrations:/g) ?? []).length === 1, "more than one line of integrations");
+});
+upgradeChecks(COMBINATION, {
+  repository: threeRepository,
+  siteFolder: threeFolder,
+  kit: threeKit,
+  before: threeBefore,
+  declared: threeDeclared,
+  integrations: THREE_RECIPES.map((recipe) => OWN_SITES[recipe].integration),
+});
+check(`${COMBINATION}: sitekit check passes`, () => {
+  assert(/Safe to publish/.test(threeKit(["check"])), "not safe");
+});
+runLoud("npm", ["ci", "--no-audit", "--no-fund"], { cwd: threeFolder });
+check(`${COMBINATION}: npm run check (astro check) finds no error`, () => {
+  const result = capture("npm", ["run", "check"], {
+    cwd: threeFolder,
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+  });
+  assert(result.status === 0, `exited with ${result.status}\n${result.stdout}${result.stderr}`);
+  assert(/- 0 errors/.test(result.stdout), `got: ${result.stdout}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: threeFolder,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+const threeDist = join(threeFolder, "dist");
+const threePage = (route) => readFileSync(join(threeDist, route, "index.html"), "utf8");
+const threeScript = (file) => readFileSync(join(threeDist, file), "utf8");
+check(`${COMBINATION}: the page has an island of each framework, rendered on the server`, () => {
+  const html = threePage("three-frameworks");
+  for (const recipe of THREE_RECIPES) {
+    const own = OWN_SITES[recipe];
+    assert(own.count.test(html), `the ${own.framework} island is not in the HTML`);
+    assert(own.island.test(html), `no ${own.framework} island on the page`);
+  }
+  assert(/component-export="CommandBox"/.test(html), "no React island on the page");
+});
+check(
+  `${COMBINATION}: a page with no island references no file of any of the three runtimes`,
+  () => {
+    const html = threePage("docs/getting-started");
+    assert(!html.includes("<astro-island "), "the page has an island");
+    const files = [...html.matchAll(/_astro\/[^"'\s)]+\.js/g)].map((match) => match[0]);
+    for (const file of files) {
+      for (const [framework, sign] of Object.entries(RUNTIME_SIGNS)) {
+        assert(!threeScript(file).includes(sign), `the page loads a ${framework} file: ${file}`);
+      }
+    }
+  },
+);
+check(`${COMBINATION}: each of the three runtimes is in the build, in a file of its own`, () => {
+  const built = listFiles(join(threeDist, "_astro")).filter((file) => file.endsWith(".js"));
+  for (const [framework, sign] of Object.entries(RUNTIME_SIGNS)) {
+    const holders = built.filter((file) => readFileSync(file, "utf8").includes(sign));
+    assert(holders.length > 0, `no file of the build is recognised as the ${framework} runtime`);
+    for (const [other, otherSign] of Object.entries(RUNTIME_SIGNS)) {
+      if (other === framework) continue;
+      assert(
+        holders.every((file) => !readFileSync(file, "utf8").includes(otherSign)),
+        `a file has the runtimes of ${framework} and ${other}`,
+      );
+    }
+  }
+});
+check(`${COMBINATION}: check --dist passes on the build`, () => {
+  assert(/Safe to publish/.test(threeKit(["check", "--dist", "site/dist"])), "check --dist failed");
+});
 
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:
