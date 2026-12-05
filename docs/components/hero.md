@@ -1,6 +1,6 @@
 ---
 title: Hero
-description: "Badge, headline, lede, command and actions."
+description: "Badge, headline, lede, command, actions and an optional framework row."
 ---
 
 # Hero
@@ -10,7 +10,7 @@ description: "Badge, headline, lede, command and actions."
 The first screen of the home page: a badge, a headline, a lede, a command to copy and up to two actions. The copy button of the command hydrates when it scrolls into view, and nothing else in the component runs JavaScript.
 
 - The command box is as wide as its command, with the text centered, and never wider than the page. A long command still scrolls inside the box. It is done with the classes the hero passes to [`CommandBox`](./command-box.md) (`w-fit max-w-full [&>code]:text-center`), so the box itself is the same one that the closing band uses.
-- The optional `compatibility` prop draws a row at the bottom of the hero: the framework the site is built on, and the names that a sentence talks about, each with a logo. A name with an `href` is a link. Without the prop there is no row.
+- The optional `compatibility` prop draws a row at the bottom of the hero: the framework the site is built on, and the names that a sentence talks about, each with a logo. Each item has a `name`, an optional `icon` and an optional `href`, and a name with an `href` is a link, see [the compatibility row](../options-identity.md#the-compatibility-row). Without the prop there is no row.
 
 ## Anatomy
 

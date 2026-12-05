@@ -265,7 +265,7 @@ export const siteConfigSchema = z
           })
           .optional()
           .describe(
-            "A row of framework logos at the bottom of the hero. Without the key, there is no row: a site says it works with a framework only when its author writes it here.",
+            "A row of framework names, with a logo where there is one, at the bottom of the hero. Without the key, there is no row: a site says it works with a framework only when its author writes it here.",
           ),
       })
       .describe("The top of the home page."),
