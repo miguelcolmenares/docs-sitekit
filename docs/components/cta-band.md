@@ -9,6 +9,18 @@ description: "Closing headline with a command and actions."
 
 The band at the end of a page: a headline, an optional sentence and command, and up to two actions.
 
+## Anatomy
+
+```text {1,6}
+<CtaBand>
+  <h2 />                the title
+  <p />                 optional, drawn by text
+  <CommandBox />        optional, drawn by command
+  <a />                 the primary action, styled by buttonVariants
+  <a />                 optional, the secondary action
+</CtaBand>
+```
+
 ## Accessibility
 
 - The headline is an `h2`, so it sits under the `h1` of the page.

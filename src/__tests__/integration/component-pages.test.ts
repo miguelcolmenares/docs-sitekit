@@ -63,6 +63,16 @@ describe("the template that `init` copies", () => {
     expect(page).toContain('<slot name="after" />');
   });
 
+  it("carries no Anatomy rules: the block is drawn by the layout of the components collection only", () => {
+    expect(paths.filter((path) => path.endsWith("anatomy.ts"))).toEqual([]);
+    const withRules = paths.filter(
+      (path) =>
+        /\.(astro|tsx?)$/.test(path) &&
+        readFileSync(join(TEMPLATE, path), "utf8").includes("splitAnatomy"),
+    );
+    expect(withRules).toEqual([]);
+  });
+
   it("is restored by `add` without the examples, though the registry points at them", () => {
     const registry = packagedTemplate(TEMPLATE).registry();
     expect(registry.components["stat-row"]?.example).toBe("src/examples/stat-row");

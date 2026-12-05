@@ -10,6 +10,8 @@ This page is the index of the Components section. Each component below has a pag
 
 The related components at the foot of a page are derived from `requires` in `template/registry.json`, in both directions and only for entries that have a page, so nobody writes or maintains that list.
 
+A page whose component is used with others, or has parts that repeat or are optional, also has an Anatomy section before its props, with one block that shows how the parts nest. It is written in the notes of the component, and a test checks that every name in it is a component of the registry or an HTML element, see [Change a component](./extend-component.md#show-how-its-parts-nest).
+
 ## Foundation
 
 - [Button](./components/button.md), the button of shadcn/ui, and `buttonVariants` for a link.

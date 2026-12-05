@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { anatomyBlocks, splitAnatomy } from "../../template/src/examples/anatomy";
 import { PAGES } from "../../template/src/examples/catalog";
 import { relatedComponents } from "../../template/src/examples/related";
 import { answerGoogleTags, isGoogleTag } from "../support/analytics";
@@ -12,7 +13,8 @@ import { measureContrast } from "../support/contrast";
 // template folder and the config serves on the port after the one of the generated site.
 const OWN = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 1}`;
 const BASE = "/docs-sitekit";
-const TEMPLATE = join(import.meta.dirname, "..", "..", "template");
+const ROOT = join(import.meta.dirname, "..", "..");
+const TEMPLATE = join(ROOT, "template");
 const props = JSON.parse(
   readFileSync(join(TEMPLATE, "src", "examples", "props.json"), "utf8"),
 ) as Record<string, { label: string; rows: unknown[] }[]>;
@@ -444,7 +446,7 @@ test.describe("the tabs", () => {
     await expect(tab(block, "Code")).toBeFocused();
     await page.keyboard.press("Home");
     await expect(tab(block, "Preview")).toBeFocused();
-    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
     await expect(tab(block, "Code")).toBeFocused();
     await expect(tab(block, "Code")).toHaveAttribute("tabindex", "0");
     await expect(tab(block, "Preview")).toHaveAttribute("tabindex", "-1");
@@ -870,6 +872,150 @@ test.describe("the related components at the foot of a page", () => {
       expect(
         await card.evaluate((node) => node.scrollWidth - node.clientWidth),
       ).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+test.describe("the anatomy of a component", () => {
+  const notes = (name: string) =>
+    readFileSync(join(ROOT, "docs", "components", `${name}.md`), "utf8");
+  const withSection = PAGES.filter((page) => splitAnatomy(notes(page.name)) !== undefined);
+  const without = PAGES.filter((page) => splitAnatomy(notes(page.name)) === undefined);
+  const section = (page: Page) => page.locator("main [data-anatomy]");
+  const entry = (page: Page, id: string) => page.locator(`[data-on-this-page] a[href="#${id}"]`);
+  /** The line numbers of the fence that the author highlighted, `{1,6}` or `{2-3}`. */
+  const highlighted = (name: string) => {
+    const fence = /^```text\s*\{([\d,\s-]+)\}/m.exec(splitAnatomy(notes(name))!.section);
+    const lines = new Set<number>();
+    for (const part of (fence?.[1] ?? "").split(",")) {
+      const [from, to] = part.split("-").map((number) => Number(number.trim()));
+      for (let line = from!; line <= (to ?? from!); line += 1) lines.add(line);
+    }
+    return lines;
+  };
+
+  test("is on some pages and not on all, so both cases are checked", () => {
+    expect(withSection.length).toBeGreaterThan(0);
+    expect(without.length).toBeGreaterThan(0);
+  });
+
+  for (const spec of withSection) {
+    test(`${spec.title}: has the section between Add to your site and Props, once, with an entry in On this page`, async ({
+      page,
+    }) => {
+      await page.goto(url(spec.name));
+      await expect(section(page)).toHaveCount(1);
+      await expect(section(page).getByRole("heading", { level: 2, name: "Anatomy" })).toHaveCount(
+        1,
+      );
+      // One heading, not one from the layout and one from the notes.
+      await expect(page.locator("#anatomy")).toHaveCount(1);
+      await expect(
+        page.locator("[data-prose]").getByRole("heading", { name: "Anatomy" }),
+      ).toHaveCount(0);
+      const y = async (id: string) => (await page.locator(`#${id}`).boundingBox())!.y;
+      expect(await y("add")).toBeLessThan(await y("anatomy"));
+      expect(await y("anatomy")).toBeLessThan(await y("props"));
+      // The same place in "On this page".
+      await expect(entry(page, "anatomy")).toHaveText("Anatomy");
+      const order = await page
+        .locator("[data-on-this-page] a")
+        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+      expect(order.indexOf("#add")).toBeLessThan(order.indexOf("#anatomy"));
+      expect(order.indexOf("#anatomy")).toBeLessThan(order.indexOf("#props"));
+      // The rest of the page is as it was: the notes keep their own headings.
+      await expect(page.locator("[data-prose] h2#about")).toHaveCount(1);
+    });
+
+    test(`${spec.title}: shows the block as the notes write it, with the lines highlighted and a copy button that copies it`, async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.goto(url(spec.name));
+      const [expected] = anatomyBlocks(notes(spec.name));
+      const block = section(page).locator(".code-block");
+      await expect(block).toHaveCount(1);
+      expect(await block.locator("code").evaluate((node) => node.textContent)).toBe(expected);
+      await expect(block.locator("pre")).toHaveAttribute("data-language", "text");
+      const marked = await block
+        .locator(".line")
+        .evaluateAll((nodes) =>
+          nodes.flatMap((node, at) => (node.hasAttribute("data-highlighted") ? [at + 1] : [])),
+        );
+      expect(new Set(marked)).toEqual(highlighted(spec.name));
+      expect(marked.length).toBeGreaterThan(0);
+      await block.getByRole("button", { name: "Copy code" }).click();
+      await expect(block.locator(".code-status")).toHaveText("Copied");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+    });
+
+    test(`${spec.title}: is in the HTML without JavaScript, with a block that can be focused and no copy button`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ javaScriptEnabled: false });
+      const page = await context.newPage();
+      await page.goto(`${OWN}${url(spec.name)}`);
+      await expect(section(page).locator("pre")).toBeVisible();
+      await expect(section(page).locator("pre")).toHaveAttribute("tabindex", "0");
+      await expect(section(page).getByRole("button", { name: "Copy code" })).toBeHidden();
+      await context.close();
+    });
+  }
+
+  for (const spec of without) {
+    test(`${spec.title}: has no section and no entry in On this page`, async ({ page }) => {
+      await page.goto(url(spec.name));
+      await expect(section(page)).toHaveCount(0);
+      await expect(page.locator("#anatomy")).toHaveCount(0);
+      await expect(entry(page, "anatomy")).toHaveCount(0);
+    });
+  }
+
+  for (const width of [320, 360, 390, 1280]) {
+    test(`at ${width}px does not scroll the page sideways, and ${width < 400 ? "scrolls the longest block inside its own region" : "keeps the block in the column"}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      for (const spec of withSection) {
+        await page.goto(url(spec.name));
+        expect(await overflow(page), spec.name).toBeLessThanOrEqual(0);
+        const pre = section(page).locator("pre");
+        // The region that scrolls is focusable, set in the HTML.
+        await expect(pre).toHaveAttribute("tabindex", "0");
+        const box = await pre.evaluate((node) => {
+          const r = node.getBoundingClientRect();
+          return { right: r.right, scrolls: node.scrollWidth > node.clientWidth };
+        });
+        expect(box.right, spec.name).toBeLessThanOrEqual(width);
+        if (width < 400 && spec.name === "hero") expect(box.scrolls).toBe(true);
+      }
+    });
+  }
+
+  test("the block of the widest page is a focusable region that scrolls with the arrow keys", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(url("hero"));
+    const pre = section(page).locator("pre");
+    await pre.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => pre.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+
+  test("passes the serious and critical rules of axe on a phone, on a page with the section", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    for (const spec of withSection) {
+      await page.goto(url(spec.name));
+      const results = await new AxeBuilder({ page }).include("[data-anatomy]").analyze();
+      expect(
+        results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+        spec.name,
+      ).toEqual([]);
     }
   });
 });

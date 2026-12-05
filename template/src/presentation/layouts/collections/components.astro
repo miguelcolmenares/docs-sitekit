@@ -2,6 +2,7 @@
 import type { Document } from "@/domain";
 import { loadSite, renderMarkdown } from "@/infrastructure";
 import registry from "../../../../registry.json";
+import { splitAnatomy } from "@/examples/anatomy";
 import { PAGE_BY_NAME } from "@/examples/catalog";
 import type { PageSpec } from "@/examples/catalog";
 import { relatedComponents } from "@/examples/related";
@@ -60,14 +61,22 @@ const related = relatedComponents(registry.components, spec.name, new Set(PAGE_B
   return { name, hint: hints[relation], title: sibling?.title ?? PAGE_BY_NAME.get(name)!.title, description: sibling?.description ?? "" };
 });
 
+// The notes can have a section "Anatomy", which shows how the parts of the component nest. It is written in the notes, but
+// it is drawn here, between "Add to your site" and "Props", so the notes are rendered without it and the section on its
+// own. A page whose notes have no such section is rendered as the route did, with no section and no entry.
+const split = splitAnatomy(doc.body);
+const anatomy = split ? await site.render({ ...doc, body: split.section }) : undefined;
+const notes = split ? await site.render({ ...doc, body: split.rest }) : { html: page.html, headings: page.headings };
+
 const headings = [
   { depth: 2, slug: "preview", text: "Preview" },
   { depth: 2, slug: "add", text: "Add to your site" },
+  ...(anatomy?.headings.filter((heading) => heading.depth === 2 || heading.depth === 3) ?? []),
   { depth: 2, slug: "props", text: "Props" },
   ...(variants.length > 0
     ? [{ depth: 2, slug: "variants", text: "Variants and states" }, ...variants.map(({ variant }) => ({ depth: 3, slug: `variant-${variant.id}`, text: variant.title }))]
     : []),
-  ...page.headings,
+  ...notes.headings,
   ...(related.length > 0 ? [{ depth: 2, slug: "related", text: "Related components" }] : []),
 ];
 const h2 = "mt-14 mb-4 border-t border-border pt-4 text-[1.65rem] leading-tight font-semibold tracking-tight text-fg-bright";
@@ -76,7 +85,7 @@ const list = "mt-3 space-y-1.5 text-fg-muted";
 const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[0.85em] text-fg";
 ---
 
-<DocPage {...page} headings={headings}>
+<DocPage {...page} html={notes.html} headings={headings}>
   <section aria-labelledby="preview" class="mt-10">
     <h2 id="preview" class="mb-4 text-[1.65rem] leading-tight font-semibold tracking-tight text-fg-bright">Preview</h2>
     <ExampleBlock id={`${spec.name}-main`} label={`${spec.title} example`} codeHtml={main.html}>
@@ -104,6 +113,14 @@ const code = "wrap-anywhere rounded border border-border bg-surface-2 px-1.5 py-
       )
     }
   </section>
+
+  {
+    anatomy && (
+      <section aria-labelledby="anatomy" class="mt-14" data-anatomy>
+        <div class="prose-site" set:html={anatomy.html} />
+      </section>
+    )
+  }
 
   <section aria-labelledby="props">
     <h2 id="props" class={h2}>Props</h2>
