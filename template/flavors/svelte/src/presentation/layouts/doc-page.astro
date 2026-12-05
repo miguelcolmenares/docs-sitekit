@@ -1,12 +1,12 @@
 ---
 import type { Document } from "@/domain";
-import { ArrowLeft, ArrowRight, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@lucide/svelte";
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "@lucide/svelte";
 import { loadSite } from "@/infrastructure";
-import { Breadcrumbs } from "@/presentation/components/site/breadcrumbs";
-import { PageInfo } from "@/presentation/components/site/page-info";
 import { SideCard } from "@/presentation/components/site/side-card";
 import DemoPreview from "@/presentation/components/site/demo-preview.astro";
 import BaseLayout from "./base-layout.astro";
+import DocFoot from "./doc-foot.astro";
+import DocHeader from "./doc-header.astro";
 
 interface Props {
   doc: Document;
@@ -16,8 +16,10 @@ interface Props {
   collectionLabel: string;
   collectionHref: string;
   homeHref: string;
+  /** Whether the docs menu is open for a visitor who has not chosen: `collections[].menu`. A missing value is "shown". */
+  menu?: "shown" | "hidden";
 }
-const { doc, html, headings, siblings, collectionLabel, collectionHref, homeHref } = Astro.props;
+const { doc, html, headings, siblings, collectionLabel, collectionHref, homeHref, menu = "shown" } = Astro.props;
 const index = siblings.findIndex((sibling) => sibling.route === doc.route);
 const previous = index > 0 ? siblings[index - 1] : undefined;
 const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : undefined;
@@ -25,10 +27,20 @@ const site = loadSite();
 const { href } = site;
 const { editUrl, updated } = site.pageMeta(doc);
 const demo = await site.demoFor(doc);
+// The width of the text column: 80 characters, or 65 with both sidebars shown.
+const text =
+  "w-full mx-auto max-w-prose transition-[max-width] duration-200 ease-site in-data-[docs-menu=hidden]:max-w-[80ch] in-data-[docs-toc=hidden]:max-w-[80ch] motion-reduce:transition-none";
+// The width of the band of the `wide` slot: the width of the text under `lg`, and the two columns from `lg`.
+const wideText =
+  "mx-auto w-full min-w-0 max-w-prose in-data-[docs-menu=hidden]:max-w-[80ch] in-data-[docs-toc=hidden]:max-w-[80ch] lg:max-w-none lg:in-data-[docs-menu=hidden]:max-w-none lg:in-data-[docs-toc=hidden]:max-w-none";
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 // A page with a card in its frontmatter is a detail page: the card sits beside the text, in the place of the
 // table of contents, and above the text on a phone. Without a card nothing here changes.
 const card = doc.card;
+// A page can give a slot named `wide`: its content takes the room of the right-hand column as well as the text column, so a
+// box in it can be as wide as both. "On this page" starts under it. It is for a page without a card, from `lg`, and the
+// rows of the grid below are only made for such a page. Without the slot the article is one column, as always.
+const wide = !card && Astro.slots.has("wide");
 // The table of contents is the right sidebar of a page without a card. Only such a page has a control for it.
 const hasToc = !card && toc.length > 0;
 // A sidebar is hidden with a button, and the button stays in a 44 px column, so the text takes the space.
@@ -39,30 +51,34 @@ const sidebarButton =
 <BaseLayout title={doc.title} description={doc.description || undefined}>
   <Fragment slot="head">
     <!-- Before the first paint: the sidebars that the reader hid on this site, from the choice kept in the browser. -->
+    <!-- With no choice yet the docs menu follows the default of the collection (menuStartsHidden in docs-page.js). -->
+    <!-- Without JavaScript nothing is hidden: both sidebars are shown. -->
     <!-- The sidebars and "On this page" are in a file of their own, loaded after the page with defer. -->
     <script is:inline type="module" src={href("docs-page.js")} defer></script>
-    <script is:inline define:vars={{ hasToc }}>
+    <script is:inline define:vars={{ hasToc, menu }}>
       (function () {
         var root = document.documentElement;
-        function hidden(name) {
+        function stored(name) {
           try {
-            return localStorage.getItem("docs-" + name) === "hidden";
+            return localStorage.getItem("docs-" + name);
           } catch (error) {
-            return false;
+            return null;
           }
         }
-        if (hidden("menu")) root.setAttribute("data-docs-menu", "hidden");
-        if (hasToc && hidden("toc")) root.setAttribute("data-docs-toc", "hidden");
+        var choice = stored("menu");
+        if (choice === "hidden" || (choice !== "shown" && menu === "hidden")) root.setAttribute("data-docs-menu", "hidden");
+        if (hasToc && stored("toc") === "hidden") root.setAttribute("data-docs-toc", "hidden");
       })();
     </script>
   </Fragment>
   <div
     class:list={[
       "mx-auto grid max-w-site grid-cols-1 gap-10 px-5 py-10 transition-[grid-template-columns] duration-200 ease-site motion-reduce:transition-none",
+      wide && "lg:grid-rows-[auto_auto_1fr] lg:gap-y-0",
       card ? "xl:grid-cols-[var(--docs-menu-col)_minmax(0,1fr)]" : "lg:grid-cols-[var(--docs-menu-col)_minmax(0,1fr)_var(--docs-toc-col)]",
     ]}
   >
-    <div class:list={["min-w-0", card ? "hidden xl:block" : "hidden lg:block"]}>
+    <div class:list={["min-w-0", card ? "hidden xl:block" : "hidden lg:block", wide && "lg:col-start-1 lg:row-span-3 lg:row-start-1"]}>
       <div class="sticky top-24">
         <div class="flex justify-end">
           <button
@@ -102,68 +118,70 @@ const sidebarButton =
       </div>
     </div>
 
+    {/* The column of the text: a width of its own, and the same one for each part of a page that has a `wide` slot. */}
     <article
       class:list={[
         "min-w-0",
-        card
-          ? "lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-x-10 lg:[&>:not(aside)]:col-start-1"
-          : "w-full mx-auto max-w-prose transition-[max-width] duration-200 ease-site in-data-[docs-menu=hidden]:max-w-[80ch] in-data-[docs-toc=hidden]:max-w-[80ch] motion-reduce:transition-none",
+        wide ? "contents" : card ? "lg:grid lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-x-10 lg:[&>:not(aside)]:col-start-1" : text,
       ]}
     >
-      <Breadcrumbs items={[{ label: "Home", href: homeHref }, { label: collectionLabel, href: collectionHref }, { label: doc.title }]} />
-      <h1 class="mt-6 text-balance text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-semibold tracking-[-0.035em] text-fg-bright">{doc.title}</h1>
-      {doc.description && doc.descriptionSource === "frontmatter" && <p class="mt-4 text-lg leading-relaxed text-fg-muted">{doc.description}</p>}
       {
-        card && (
+        wide ? (
           <>
-            <SideCard
-              rows={card.rows}
-              links={card.links}
-              tags={card.tags}
-              className="mt-8 lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:mt-0"
-            />
-            <script is:inline>
-              (function () {
-                var card = document.currentScript.previousElementSibling;
-                var toggle = card && card.querySelector("[data-side-card-toggle]");
-                if (toggle) {
-                  card.dataset.js = "";
-                  toggle.hidden = false;
-                }
-              })();
-            </script>
+            <div class:list={[text, "lg:col-start-2 lg:row-start-1"]}>
+              <DocHeader doc={doc} collectionLabel={collectionLabel} collectionHref={collectionHref} homeHref={homeHref} />
+            </div>
+            <div class:list={[wideText, "lg:col-span-2 lg:col-start-2 lg:row-start-2"]}>
+              <slot name="wide" />
+            </div>
+            <div class:list={[text, "lg:col-start-2 lg:row-start-3"]}>
+              {demo && <DemoPreview demo={demo} base={site.config.site.base} />}
+              <slot />
+              <div class="prose-site mt-10" set:html={html} data-prose />
+              <DocFoot editUrl={editUrl} updated={updated} previous={previous} next={next}>
+                <slot name="after" slot="after" />
+              </DocFoot>
+            </div>
+          </>
+        ) : (
+          <>
+            <DocHeader doc={doc} collectionLabel={collectionLabel} collectionHref={collectionHref} homeHref={homeHref} />
+            {
+              card && (
+                <>
+                  <SideCard
+                    rows={card.rows}
+                    links={card.links}
+                    tags={card.tags}
+                    className="mt-8 lg:col-start-2 lg:row-span-6 lg:row-start-1 lg:mt-0"
+                  />
+                  <script is:inline>
+                    (function () {
+                      var card = document.currentScript.previousElementSibling;
+                      var toggle = card && card.querySelector("[data-side-card-toggle]");
+                      if (toggle) {
+                        card.dataset.js = "";
+                        toggle.hidden = false;
+                      }
+                    })();
+                  </script>
+                </>
+              )
+            }
+            {demo && <DemoPreview demo={demo} base={site.config.site.base} />}
+            <slot />
+            <div class="prose-site mt-10" set:html={html} data-prose />
+            <DocFoot editUrl={editUrl} updated={updated} previous={previous} next={next}>
+              <slot name="after" slot="after" />
+            </DocFoot>
           </>
         )
       }
-      {demo && <DemoPreview demo={demo} base={site.config.site.base} />}
-      <slot />
-      <div class="prose-site mt-10" set:html={html} data-prose />
-      <PageInfo editUrl={editUrl} updated={updated} />
-      <nav aria-label="Previous and next" class="mt-16 grid grid-cols-1 gap-4 border-t border-border pt-8 sm:grid-cols-2">
-        {
-          previous ? (
-            <a href={previous.route} class="group rounded-lg border border-border p-4 transition-colors hover:border-border-hover">
-              <span class="flex items-center gap-1.5 text-xs text-fg-dim"><ArrowLeft class="size-3.5" aria-hidden="true" /> Previous</span>
-              <span class="mt-1 block font-medium text-fg-bright">{previous.title}</span>
-            </a>
-          ) : (
-            <span />
-          )
-        }
-        {
-          next && (
-            <a href={next.route} class="group rounded-lg border border-border p-4 text-right transition-colors hover:border-border-hover">
-              <span class="flex items-center justify-end gap-1.5 text-xs text-fg-dim">Next <ArrowRight class="size-3.5" aria-hidden="true" /></span>
-              <span class="mt-1 block font-medium text-fg-bright">{next.title}</span>
-            </a>
-          )
-        }
-      </nav>
     </article>
 
     {
       !card && (
-        <div class="hidden min-w-0 lg:block">
+        <div class:list={["hidden min-w-0 lg:block", wide && "lg:col-start-3 lg:row-start-3"]}>
           {
             hasToc && (
               <div class="sticky top-24">

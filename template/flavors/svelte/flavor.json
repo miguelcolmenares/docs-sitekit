@@ -8,6 +8,7 @@
     "src/presentation/components/site/hero.astro",
     "src/presentation/components/site/mobile-menu.astro",
     "src/presentation/components/site/site-header.astro",
+    "src/presentation/layouts/doc-foot.astro",
     "src/presentation/layouts/doc-page.astro",
     "src/presentation/search/search-dialog.astro"
   ]

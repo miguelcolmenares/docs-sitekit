@@ -135,7 +135,7 @@ describe.each(["vue", "svelte"] as const)("applyFlavorOverReact, the %s flavor",
     expect(existsSync(join(site, "flavor.json"))).toBe(false);
   });
 
-  it("leaves the manifest of the flavor, its lock, its tsconfig and the seven swapped files out: React draws their icons here", () => {
+  it("leaves the manifest of the flavor, its lock, its tsconfig and the eight swapped files out: React draws their icons here", () => {
     const before = (path: string) => readFileSync(join(site, path), "utf8");
     const tsconfig = before("tsconfig.json");
     const header = before("src/presentation/components/site/site-header.astro");
