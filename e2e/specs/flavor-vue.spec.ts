@@ -3,12 +3,12 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast } from "../support/contrast";
 
-// The Vue flavor, with ToneBadge as its only component in Vue (task #135 of the plan #129). verify-package.mjs, section 5f,
+// The Vue flavor, with ToneBadge as its only component in Vue (task #135 of the plan #129). verify-package.mjs, section 5h,
 // applies the flavor to a site made by `init`, adds the fixture page `flavor-tone-badge` and builds it. The page shows the
 // same six badges twice: first the Vue component, which `{ ToneBadge }` reaches from a path with no extension, then the
 // React file, named with its extension. What the browser gets must be the same for both.
 //
-// The site is a repository called `flavor-vue`, served under /flavor-vue/ on the fifth port after the one of the generated site.
+// The site is a repository called `flavor-vue`, served under /flavor-vue/ on `E2E_PORT + 8`.
 const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 8}`;
 const BASE = "/flavor-vue/";
 const PAGE = `${BASE}flavor-tone-badge/`;

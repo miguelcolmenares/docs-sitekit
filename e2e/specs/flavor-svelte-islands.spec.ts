@@ -5,14 +5,14 @@ import { measureContrast } from "../support/contrast";
 import { observeVitals, readVitals } from "../support/vitals";
 
 // The two interactive islands of the Svelte flavor, CommandBox and SourceToHtmlTabs (task #147 of the plan #142).
-// verify-package.mjs, section 5g, applies the flavor to a site made by `init`, adds the fixture page `flavor-islands` and
+// verify-package.mjs, section 5i, applies the flavor to a site made by `init`, adds the fixture page `flavor-islands` and
 // builds it. The page has each island twice: the Svelte component, which `{ CommandBox }` and `{ SourceToHtmlTabs }` reach
 // from a path with no extension, and the React file, named with its extension. Every behavior below runs on both, so the
 // React one proves that the test is right and the Svelte one has to give the same answer. What the React files do is listed
 // in the pull requests of #136 and #147, and each item has a test here.
 //
-// The site is a repository called `flavor-svelte`, served under /flavor-svelte/ on the eighth port after the one of the
-// generated site (the recipes of #143 use the sixth and #145 the seventh).
+// The site is a repository called `flavor-svelte`, served under /flavor-svelte/ on `E2E_PORT + 9`, the port
+// after the Vue fixture.
 const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 9}`;
 const BASE = "/flavor-svelte/";
 const PAGE = `${BASE}flavor-islands/`;

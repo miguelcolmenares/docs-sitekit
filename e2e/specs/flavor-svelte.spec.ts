@@ -3,13 +3,12 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { measureContrast } from "../support/contrast";
 
-// The Svelte flavor, with ToneBadge as its only component in Svelte (task #146 of the plan #142). verify-package.mjs, section 5g,
+// The Svelte flavor, with ToneBadge as its only component in Svelte (task #146 of the plan #142). verify-package.mjs, section 5i,
 // applies the flavor to a site made by `init`, adds the fixture page `flavor-tone-badge` and builds it. The page shows the
 // same six badges twice: first the Svelte component, which `{ ToneBadge }` reaches from a path with no extension, then the
 // React file, named with its extension. What the browser gets must be the same for both.
 //
-// The site is a repository called `flavor-svelte`, served under /flavor-svelte/ on the eighth port after the one of the generated site
-// (the recipes of #143 use the sixth and #145 the seventh).
+// The site is a repository called `flavor-svelte`, served under /flavor-svelte/ on `E2E_PORT + 9`, the port after the Vue fixture.
 const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 9}`;
 const BASE = "/flavor-svelte/";
 const PAGE = `${BASE}flavor-tone-badge/`;

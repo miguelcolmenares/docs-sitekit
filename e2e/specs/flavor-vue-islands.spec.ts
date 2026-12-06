@@ -5,13 +5,13 @@ import { measureContrast } from "../support/contrast";
 import { observeVitals, readVitals } from "../support/vitals";
 
 // The two interactive islands of the Vue flavor, CommandBox and SourceToHtmlTabs (task #136 of the plan #129).
-// verify-package.mjs, section 5f, applies the flavor to a site made by `init`, adds the fixture page `flavor-islands` and
+// verify-package.mjs, section 5h, applies the flavor to a site made by `init`, adds the fixture page `flavor-islands` and
 // builds it. The page has each island twice: the Vue component, which `{ CommandBox }` and `{ SourceToHtmlTabs }` reach
 // from a path with no extension, and the React file, named with its extension. Every behavior below runs on both, so the
 // React one proves that the test is right and the Vue one has to give the same answer. What the React files do is listed
-// in docs/136-vue-islands-plan.md of the pull request, and each item has a test here.
+// in the pull request of #136, and each item has a test here.
 //
-// The site is a repository called `flavor-vue`, served under /flavor-vue/ on the fifth port after the one of the generated site.
+// The site is a repository called `flavor-vue`, served under /flavor-vue/ on `E2E_PORT + 8`.
 const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 8}`;
 const BASE = "/flavor-vue/";
 const PAGE = `${BASE}flavor-islands/`;
