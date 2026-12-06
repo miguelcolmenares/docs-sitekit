@@ -29,7 +29,11 @@ export interface PropsReading {
   missing: string[];
 }
 
-const ASTRO_SUFFIX = ".astro.ts";
+/** The files that are not TypeScript but hold some: `hero.astro`, `tone-badge.vue` and `tone-badge.svelte`. */
+const SINGLE_FILE = /\.(astro|vue|svelte)$/;
+
+/** The files whose TypeScript is in `<script>` blocks, and whose components are drawn by a flavor. */
+const SCRIPT_FILE = /\.(vue|svelte)$/;
 
 /** The frontmatter of an `.astro` file as TypeScript, or an empty module when it has none. */
 function frontmatterOf(source: string): string {
@@ -37,18 +41,40 @@ function frontmatterOf(source: string): string {
   return `${match?.[1] ?? ""}\nexport {};\n`;
 }
 
-/** A compiler host that reads `hero.astro` as the module `hero.astro.ts`, made of its frontmatter. */
+/**
+ * The script of a `.vue` or `.svelte` file as TypeScript: the content of its `<script>`, `<script setup>` and
+ * `<script module>` blocks, one after the other. The template and the styles are not TypeScript and are left out.
+ */
+function scriptOf(source: string): string {
+  const blocks = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(
+    (match) => match[1]!,
+  );
+  return `${blocks.join("\n")}\nexport {};\n`;
+}
+
+/** The TypeScript that a file holds: the frontmatter of an `.astro` file, or the script of a `.vue` or `.svelte` file. */
+const typescriptOf = (file: string, source: string) =>
+  SCRIPT_FILE.test(file) ? scriptOf(source) : frontmatterOf(source);
+
+/** A compiler host that reads `hero.astro` as the module `hero.astro.ts`, made of its frontmatter, and a `.vue` or `.svelte` file the same way. */
 function createHost(options: ts.CompilerOptions): ts.CompilerHost {
   const host = ts.createCompilerHost(options, true);
   const real = (file: string) => file.slice(0, -".ts".length);
-  const isAstro = (file: string) => file.endsWith(ASTRO_SUFFIX) && existsSync(real(file));
+  const isSingle = (file: string) =>
+    file.endsWith(".ts") && SINGLE_FILE.test(real(file)) && existsSync(real(file));
   const { fileExists, readFile, getSourceFile } = host;
-  host.fileExists = (file) => isAstro(file) || fileExists.call(host, file);
+  host.fileExists = (file) => isSingle(file) || fileExists.call(host, file);
   host.readFile = (file) =>
-    isAstro(file) ? frontmatterOf(readFileSync(real(file), "utf8")) : readFile.call(host, file);
+    isSingle(file)
+      ? typescriptOf(real(file), readFileSync(real(file), "utf8"))
+      : readFile.call(host, file);
   host.getSourceFile = (file, languageVersion, onError, shouldCreate) =>
-    isAstro(file)
-      ? ts.createSourceFile(file, frontmatterOf(readFileSync(real(file), "utf8")), languageVersion)
+    isSingle(file)
+      ? ts.createSourceFile(
+          file,
+          typescriptOf(real(file), readFileSync(real(file), "utf8")),
+          languageVersion,
+        )
       : getSourceFile.call(host, file, languageVersion, onError, shouldCreate);
   return host;
 }
@@ -100,13 +126,13 @@ function typeText(type: ts.Type, checker: ts.TypeChecker, location: ts.Node): st
   );
 }
 
-/** The type that a table is about: the first parameter of a component, the `Props` of an `.astro` file, or a declared type. */
+/** The type that a table is about: the first parameter of a component, the `Props` of an `.astro`, `.vue` or `.svelte` file, or a declared type. */
 function subjectOf(
   spec: TableSpec,
   source: ts.SourceFile,
   checker: ts.TypeChecker,
 ): { type: ts.Type; location: ts.Node } {
-  if (spec.file.endsWith(".astro")) {
+  if (SINGLE_FILE.test(spec.file)) {
     for (const statement of source.statements) {
       if (
         (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
@@ -115,7 +141,9 @@ function subjectOf(
         return { type: checker.getTypeAtLocation(statement.name), location: statement };
       }
     }
-    throw new Error(`${spec.file} has no \`${spec.symbol}\` in its frontmatter.`);
+    throw new Error(
+      `${spec.file} has no \`${spec.symbol}\` in its ${SCRIPT_FILE.test(spec.file) ? "script" : "frontmatter"}.`,
+    );
   }
   const moduleSymbol = checker.getSymbolAtLocation(source);
   const exported =
@@ -158,7 +186,7 @@ export function readProps(
   const files = [
     ...new Set(Object.values(specs).flatMap((tables) => tables.map((table) => table.file))),
   ];
-  const virtual = (file: string) => resolve(root, file.endsWith(".astro") ? `${file}.ts` : file);
+  const virtual = (file: string) => resolve(root, SINGLE_FILE.test(file) ? `${file}.ts` : file);
   const host = createHost(compilerOptions);
   const program = ts.createProgram(files.map(virtual), compilerOptions, host);
   const checker = program.getTypeChecker();
@@ -171,10 +199,22 @@ export function readProps(
       if (!source) throw new Error(`${spec.file} could not be read.`);
       const { type, location } = subjectOf(spec, source, checker);
       const rows: PropRow[] = [];
+      const snippets: PropRow[] = [];
       for (const symbol of checker.getPropertiesOfType(type)) {
         if (!symbol.declarations?.some(isOwn)) continue;
         const declaration = symbol.valueDeclaration ?? symbol.declarations[0]!;
         const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0;
+        if (spec.file.endsWith(".svelte") && isSnippet(declaration)) {
+          const text = plain(symbol.getDocumentationComment(checker));
+          if (!text) missing.push(`${spec.file}: ${spec.symbol}.${symbol.name}`);
+          snippets.push({
+            name: symbol.name,
+            type: "slot",
+            text,
+            ...(optional ? {} : { default: "required" }),
+          });
+          continue;
+        }
         const propType = checker.getNonNullableType(
           checker.getTypeOfSymbolAtLocation(symbol, declaration),
         );
@@ -195,17 +235,65 @@ export function readProps(
         else if (fallback) row.default = fallback;
         rows.push(row);
       }
+      if (spec.file.endsWith(".vue")) rows.push(...slotRows(source, checker, spec, missing));
+      rows.push(...snippets);
       return { label: labelOf(spec), rows };
     });
   }
   return { pages, missing };
 }
 
-/** The name of a table: `Props of StatRow`, `Props of Hero` for the `Props` of `hero.astro`, `Fields of StatItem`. */
+/**
+ * Whether a member of `Props` in a `.svelte` file is a slot: a Svelte 5 component takes the default slot as the prop
+ * `children`, and a named slot `x` as the prop `x`, both of the type `Snippet`. The type is read from the text of the
+ * declaration and not from the compiler, because `svelte` is not installed in the template and the compiler could not
+ * resolve it.
+ */
+function isSnippet(declaration: ts.Declaration): boolean {
+  if (!ts.isPropertySignature(declaration) || !declaration.type) return false;
+  const type = declaration.type;
+  return (
+    ts.isTypeReferenceNode(type) &&
+    ts.isIdentifier(type.typeName) &&
+    type.typeName.text === "Snippet"
+  );
+}
+
+/**
+ * The slots of a `.vue` file, as rows of its table: a React component takes `children` and a Vue one declares a slot,
+ * so the slots are read from an `interface Slots` of the script, the type that `defineSlots<Slots>()` takes. A slot is a
+ * row of type `slot`, with the comment of the member as its text.
+ */
+function slotRows(
+  source: ts.SourceFile,
+  checker: ts.TypeChecker,
+  spec: TableSpec,
+  missing: string[],
+): PropRow[] {
+  const declaration = source.statements.find(
+    (statement): statement is ts.InterfaceDeclaration =>
+      ts.isInterfaceDeclaration(statement) && statement.name.text === "Slots",
+  );
+  if (!declaration) return [];
+  return checker.getPropertiesOfType(checker.getTypeAtLocation(declaration.name)).map((symbol) => {
+    const text = plain(symbol.getDocumentationComment(checker));
+    if (!text) missing.push(`${spec.file}: Slots.${symbol.name}`);
+    const row: PropRow = { name: symbol.name, type: "slot", text };
+    if ((symbol.flags & ts.SymbolFlags.Optional) === 0) row.default = "required";
+    return row;
+  });
+}
+
+/**
+ * The name of a table: `Props of StatRow`, `Props of hero` for the `Props` of `hero.astro`, `Props of ToneBadge` for the
+ * `Props` of `tone-badge.vue` or `tone-badge.svelte`, `Fields of StatItem`.
+ */
 function labelOf(spec: TableSpec): string {
   if (spec.kind === "fields") return `Fields of ${spec.symbol}`;
-  const name = spec.symbol === "Props" ? basename(spec.file).replace(/\.[a-z]+$/, "") : spec.symbol;
-  return `Props of ${name}`;
+  if (spec.symbol !== "Props") return `Props of ${spec.symbol}`;
+  const name = basename(spec.file).replace(/\.[a-z]+$/, "");
+  const pascal = name.replace(/(^|-)([a-z0-9])/g, (_, __, char: string) => char.toUpperCase());
+  return `Props of ${SCRIPT_FILE.test(spec.file) ? pascal : name}`;
 }
 
 /**

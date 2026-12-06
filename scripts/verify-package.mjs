@@ -6,6 +6,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -19,7 +20,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { applyFlavorOverReact, flavorNames } from "./flavors.mjs";
 import {
   COMBINATIONS,
   OWN_SITE_RECIPES,
@@ -42,14 +45,18 @@ const PACKAGE = "docs-sitekit";
 const failures = [];
 let passed = 0;
 
+// Run one check and report it. Returns whether it passed, so a step that needs the one before it can skip itself
+// without hiding the other flavors: each flavor is its own list of checks.
 function check(name, fn) {
   try {
     fn();
     passed += 1;
     console.log(`  ok    ${name}`);
+    return true;
   } catch (error) {
     failures.push(name);
     console.log(`  FAIL  ${name}\n        ${String(error.message).split("\n").join("\n        ")}`);
+    return false;
   }
 }
 
@@ -167,6 +174,57 @@ check("tarball has no example and no layout that only the project site uses", ()
   assert(bad.length === 0, `unexpected files: ${bad.slice(0, 5).join(", ")}`);
   assert(packedPaths.includes("template/registry.json"), "the registry is missing");
 });
+check("tarball carries the Vue flavor: its manifest and lock, its config and its files", () => {
+  for (const required of [
+    "template/flavors/vue/flavor.json",
+    "template/flavors/vue/package.json",
+    "template/flavors/vue/package-lock.json",
+    "template/flavors/vue/tsconfig.json",
+    "template/flavors/vue/astro.config.ts",
+    "template/flavors/vue/src/infrastructure/callout-icons.ts",
+    "template/flavors/vue/src/presentation/layouts/doc-page.astro",
+    "template/flavors/vue/src/presentation/components/site/tone-badge.vue",
+    "template/flavors/vue/src/presentation/components/site/tone-badge.ts",
+    "template/flavors/vue/src/presentation/components/site/site-footer.vue",
+    "template/flavors/vue/src/presentation/components/ui/button.vue",
+    "template/flavors/vue/src/presentation/components/ui/breadcrumb-list.vue",
+  ]) {
+    assert(packedPaths.includes(required), `missing ${required}`);
+  }
+});
+check(
+  "tarball carries the Svelte flavor: its files, its config and the name of its packages",
+  () => {
+    for (const required of [
+      "template/flavors/svelte/flavor.json",
+      "template/flavors/svelte/astro.config.ts",
+      "template/flavors/svelte/src/presentation/components/site/tone-badge.svelte",
+      "template/flavors/svelte/src/presentation/components/site/tone-badge.ts",
+      "template/flavors/svelte/src/presentation/components/site/command-box.svelte",
+      "template/flavors/svelte/src/presentation/components/site/source-to-html-tabs.svelte",
+      "template/flavors/svelte/src/presentation/command-box/copy.ts",
+      "template/flavors/svelte/src/presentation/source-to-html/tabs.ts",
+      ...[
+        "icon",
+        "section-header",
+        "stat-row",
+        "page-info",
+        "flow-diagram",
+        "command-table",
+        "reference-table",
+      ].flatMap((name) => [
+        `template/flavors/svelte/src/presentation/components/site/${name}.svelte`,
+        `template/flavors/svelte/src/presentation/components/site/${name}.ts`,
+      ]),
+      "template/flavors/svelte/src/presentation/components/site/site-footer.svelte",
+      "template/flavors/svelte/src/presentation/components/site/card-grid.svelte",
+      "template/flavors/svelte/src/presentation/components/ui/button.svelte",
+      "template/flavors/svelte/src/presentation/components/ui/breadcrumb-list.svelte",
+    ]) {
+      assert(packedPaths.includes(required), `missing ${required}`);
+    }
+  },
+);
 check("tarball has no node_modules, build output, dev config or tests", () => {
   const bad = packedPaths.filter((path) =>
     /node_modules|template\/dist\/|template\/\.astro\/|template\/sitekit\.config\.json|__tests__|\.env/.test(
@@ -175,23 +233,27 @@ check("tarball has no node_modules, build output, dev config or tests", () => {
   );
   assert(bad.length === 0, `unexpected files: ${bad.slice(0, 5).join(", ")}`);
 });
-check("every package in both lockfiles comes from the public npm registry", () => {
-  for (const lockfile of [
-    join(ROOT, "package-lock.json"),
-    join(ROOT, "template", "package-lock.json"),
-  ]) {
-    const { packages } = JSON.parse(readFileSync(lockfile, "utf8"));
-    const elsewhere = Object.entries(packages)
-      .filter(
-        ([name, entry]) =>
-          name !== "" &&
-          entry.resolved &&
-          !entry.resolved.startsWith("https://registry.npmjs.org/"),
-      )
-      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
-    assert(elsewhere.length === 0, `${lockfile}: ${elsewhere.slice(0, 3).join(", ")}`);
-  }
-});
+check(
+  "every package in every lockfile, the flavors' included, comes from the public npm registry",
+  () => {
+    for (const lockfile of [
+      join(ROOT, "package-lock.json"),
+      join(ROOT, "template", "package-lock.json"),
+      ...flavorNames().map((name) => join(ROOT, "template", "flavors", name, "package-lock.json")),
+    ]) {
+      const { packages } = JSON.parse(readFileSync(lockfile, "utf8"));
+      const elsewhere = Object.entries(packages)
+        .filter(
+          ([name, entry]) =>
+            name !== "" &&
+            entry.resolved &&
+            !entry.resolved.startsWith("https://registry.npmjs.org/"),
+        )
+        .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+      assert(elsewhere.length === 0, `${lockfile}: ${elsewhere.slice(0, 3).join(", ")}`);
+    }
+  },
+);
 
 console.log("2/6 Install the tarball and run the CLI");
 write(join(TOOLS, "package.json"), JSON.stringify({ name: "tools", private: true }));
@@ -550,6 +612,22 @@ check("the generated site depends on no sitekit package and on no private regist
   const problems = independenceProblems(readManifests(SITE).text);
   assert(problems.length === 0, problems.join("; "));
 });
+check(
+  "init copies no flavor: a site without one has no flavors folder, no Vue file and no Svelte file",
+  () => {
+    assert(!existsSync(join(SITE, "flavors")), "the site has a flavors folder");
+    const files = listFiles(SITE).filter(
+      (file) => !file.includes("node_modules") && /\.(vue|svelte)$/.test(file),
+    );
+    assert(files.length === 0, `Vue or Svelte files in a site with no flavor: ${files.join(", ")}`);
+    assert(
+      !/"vue"|@astrojs\/vue|"svelte"|@astrojs\/svelte/.test(
+        readFileSync(join(SITE, "package.json"), "utf8"),
+      ),
+      "Vue or Svelte in the manifest",
+    );
+  },
+);
 check("init refuses a folder that already has files", () => {
   let message = "";
   try {
@@ -818,6 +896,329 @@ check("a site without site.image names no picture, and keeps the small card", ()
   );
 });
 const read = (path) => readFileSync(join(dist, path), "utf8");
+
+console.log("4b/6 The same site made with each flavor: sitekit init --framework <name>");
+// Each flavor gets a copy of the repository above, history and docs included, and its own `init`. Then the files that are the
+// owner's own in the site above (its config, its brand logo, its page of ReferenceTable) are copied over, so the browser specs
+// see the same content in the React site and in the site of each flavor, and the HTML of the two can be compared page by page.
+// A site is its own list of checks: a flavor that fails does not hide another, and a step that needs the one before it skips.
+const PACKED_TEMPLATE = join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template");
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+const siteLock = JSON.parse(readFileSync(join(SITE, ".sitekit.json"), "utf8"));
+const IGNORED = /^(node_modules|dist|\.astro)\//;
+const ownFiles = listFiles(SITE)
+  .map((file) => relative(SITE, file))
+  .filter(
+    (path) =>
+      !IGNORED.test(path) &&
+      !(path in siteLock.files) &&
+      ![".sitekit.json", ".gitignore"].includes(path),
+  );
+// What the packages of React are called in a manifest, which no site of a flavor may list.
+const REACT_PACKAGES = ["react", "react-dom", "radix-ui", "@astrojs/react", "lucide-react"];
+// A tag with its attributes in a fixed form. The two renderers write the same attributes in another order (Astro puts a
+// spread first, Vue last), write an empty one as `hidden=""` or as `hidden`, and name one in any case (React writes
+// `dateTime`, Vue `datetime`, and a browser reads one). The attributes are sorted, their names are lowercase, and an
+// empty value is written as no value.
+const normalizeTag = (_tag, name, attributes, close) => {
+  const list = [...attributes.matchAll(/([^\s="'<>/]+)(?:="([^"]*)")?/g)]
+    .map(([, key, value]) => (value ? `${key.toLowerCase()}="${value}"` : key.toLowerCase()))
+    .sort();
+  return `<${name}${list.map((item) => ` ${item}`).join("")}${close}>`;
+};
+// Two things on the `svg` of an icon are left out too, because they are in one renderer and not in the other and change
+// nothing a visitor sees: the `lucide-icon` class that `@lucide/svelte` adds to every icon, and the `data-astro-cid-*`
+// attribute that Astro hands to a component and the Svelte icon does not always write (no scoped style selects an `svg`).
+const normalizeSvg = (tag) =>
+  tag.replace(/ data-astro-cid-[a-z0-9]+(?:="[^"]*")?/g, "").replace(/ lucide-icon(?=[ "])/, "");
+// The HTML of a page without what changes from one build to the next: the hash of a file, the id of an island, the
+// scripts, the comments, the order and case of attributes and the whitespace between tags. What is left is what a
+// visitor and a crawler read.
+const normalizeHtml = (html) =>
+  html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "<script/>")
+    .replace(/<svg\b[^>]*>/g, normalizeSvg)
+    // React writes `&gt;` in an attribute (the class `[&>svg]:size-3.5`) where Svelte writes `>`, and `&quot;` in text where
+    // Svelte writes `"`: the same characters.
+    .replace(/&gt;/g, ">")
+    .replace(/>([^<]*)</g, (_match, text) => `>${text.replaceAll("&quot;", '"')}<`)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!--/g, "")
+    .replace(/\.[A-Za-z0-9_-]{8}\.(css|js)\b/g, ".H.$1")
+    // The island of React and Vue has a `prefix` and the one of Svelte has none.
+    .replace(/ prefix="[^"]*"/g, "")
+    .replace(/uid="[^"]*"/g, 'uid=""')
+    .replace(/ astro-cid-[a-z0-9]+/g, "")
+    .replace(/<([a-zA-Z][\w-]*)((?:\s+[^\s="'<>/]+(?:="[^"]*")?)*)\s*(\/?)>/g, normalizeTag)
+    .replace(/\s+/g, " ")
+    .replace(/> /g, ">")
+    .replace(/ </g, "<");
+const htmlPages = (folder) =>
+  listFiles(folder)
+    .map((file) => relative(folder, file))
+    .filter((path) => !path.startsWith("_astro/"))
+    .sort();
+check(
+  "the site of the React flavor is the one the specs always ran against: the files it started from are unchanged",
+  () => {
+    const changed = Object.entries(siteLock.files).filter(
+      ([path, hash]) => sha(readFileSync(join(SITE, path), "utf8")) !== hash,
+    );
+    assert(
+      changed.length === 0,
+      `the site was edited before its copy: ${changed.map(([p]) => p).join(", ")}`,
+    );
+  },
+);
+for (const name of flavorNames(PACKED_TEMPLATE)) {
+  const repo = join(WORK, `${name}-repo`);
+  const flavorSite = join(repo, "site");
+  const label = `flavor ${name}`;
+  const kit = (args) => capture("node", [CLI, ...args], { cwd: repo });
+  cpSync(REPO, repo, { recursive: true, filter: (source) => source !== SITE });
+  const made = check(
+    `${label}: init --framework ${name} writes a site with its own files and none of React`,
+    () => {
+      const result = kit(["init", "--framework", name]);
+      assert(result.status === 0, `init exited with ${result.status}\n${result.stderr}`);
+      const files = listFiles(flavorSite).map((file) => relative(flavorSite, file));
+      assert(!existsSync(join(flavorSite, "flavors")), "the site has a flavors folder");
+      assert(!files.includes("flavor.json"), "flavor.json was copied");
+      assert(!files.includes("components.json"), "components.json of shadcn was copied");
+      const react = files.filter((file) => /\.tsx$/.test(file));
+      assert(react.length === 0, `React files in the site: ${react.slice(0, 3).join(", ")}`);
+      const lock = JSON.parse(readFileSync(join(flavorSite, ".sitekit.json"), "utf8"));
+      assert(lock.flavor === name, `the lock names the flavor ${JSON.stringify(lock.flavor)}`);
+      for (const [path, hash] of Object.entries(lock.files)) {
+        assert(
+          sha(readFileSync(join(flavorSite, path), "utf8")) === hash,
+          `${path} differs from its hash`,
+        );
+      }
+      assert(
+        !/"flavor"/.test(readFileSync(join(SITE, ".sitekit.json"), "utf8")),
+        "the React lock has a flavor",
+      );
+      for (const path of ownFiles) {
+        write(join(flavorSite, path), readFileSync(join(SITE, path)));
+      }
+    },
+  );
+  if (made) {
+    check(
+      `${label}: list shows what a ${name} site can add, and not a component that is React only`,
+      () => {
+        const result = kit(["list"]);
+        assert(result.status === 0, `list exited with ${result.status}\n${result.stderr}`);
+        const listed = result.stdout.split("\n").map((line) => line.split(/\s+/)[0]);
+        assert(
+          listed.includes("tone-badge") && listed.includes("icon"),
+          `a ${name} component is missing`,
+        );
+        assert(
+          !listed.includes("badge") && !listed.includes("tooltip"),
+          "a React primitive is listed",
+        );
+      },
+    );
+    check(
+      `${label}: deleting a component of the site and running add restores it from the flavor, and keeps the lock`,
+      () => {
+        const folder = join(flavorSite, "src", "presentation", "components", "site");
+        const files = [`tone-badge.${name}`, "tone-badge.ts"].map((file) => join(folder, file));
+        const lockPath = join(flavorSite, ".sitekit.json");
+        const original = files.map((file) => readFileSync(file, "utf8"));
+        const lockBefore = readFileSync(lockPath, "utf8");
+        for (const file of files) rmSync(file);
+        const result = kit(["add", "tone-badge"]);
+        assert(result.status === 0, `add exited with ${result.status}\n${result.stderr}`);
+        files.forEach((file, index) => {
+          assert(existsSync(file), `${relative(flavorSite, file)} was not restored`);
+          assert(
+            readFileSync(file, "utf8") === original[index],
+            `${file} is not the flavor's file`,
+          );
+        });
+        assert(readFileSync(lockPath, "utf8") === lockBefore, "add changed the lock");
+        assert(
+          !existsSync(join(folder, "tone-badge.tsx")),
+          `add wrote the React file into a ${name} site`,
+        );
+      },
+    );
+    check(`${label}: add refuses a component with no ${name} version and writes nothing`, () => {
+      const result = kit(["add", "badge"]);
+      assert(result.status === 1, `add exited with ${result.status}`);
+      assert(
+        new RegExp(`has no ${name} version`).test(result.stderr) &&
+          /exists for: react/.test(result.stderr),
+        `got: ${result.stderr}`,
+      );
+      assert(
+        !existsSync(join(flavorSite, "src", "presentation", "components", "ui", "badge.tsx")),
+        "add wrote badge.tsx",
+      );
+    });
+    check(
+      `${label}: upgrade follows the flavor, so it changes nothing and brings back no React file`,
+      () => {
+        const lockBefore = readFileSync(join(flavorSite, ".sitekit.json"), "utf8");
+        const result = kit(["upgrade", "--dry-run"]);
+        assert(result.status === 0, `upgrade exited with ${result.status}\n${result.stderr}`);
+        assert(
+          new RegExp(`\\(${name} flavor\\)`).test(result.stdout),
+          `the report does not name the flavor: ${result.stdout}`,
+        );
+        assert(
+          /0 replaced, 0 added, 0 kept, 0 to merge/.test(result.stdout),
+          `got: ${result.stdout}`,
+        );
+        assert(!/\.tsx/.test(result.stdout), "the report lists a React file");
+        assert(
+          readFileSync(join(flavorSite, ".sitekit.json"), "utf8") === lockBefore,
+          "lock changed",
+        );
+      },
+    );
+  }
+  const manifestChecked =
+    made &&
+    check(
+      `${label}: no React, no sitekit package, no .npmrc and no private registry in the manifest and the lock`,
+      () => {
+        const manifestText = readFileSync(join(flavorSite, "package.json"), "utf8");
+        const lockText = readFileSync(join(flavorSite, "package-lock.json"), "utf8");
+        const manifest = JSON.parse(manifestText);
+        const declared = { ...manifest.dependencies, ...manifest.devDependencies };
+        const lockPackages = JSON.parse(lockText).packages;
+        const nameOf = (path) => path.replace(/^.*node_modules\//, "");
+        for (const react of REACT_PACKAGES) {
+          assert(!(react in declared), `the manifest lists ${react}`);
+          assert(
+            !Object.keys(lockPackages).some((path) => nameOf(path) === react),
+            `the lock holds ${react}`,
+          );
+        }
+        assert(
+          !/^@types\/react/m.test(Object.keys(declared).join("\n")),
+          "the manifest lists @types/react",
+        );
+        assert(!(manifestText + lockText).includes("docs-sitekit"), "the site depends on the CLI");
+        assert(!existsSync(join(flavorSite, ".npmrc")), "the site has an .npmrc");
+        assert(
+          !/npm\.pkg\.github\.com/.test(lockText),
+          "the lockfile points at a private registry",
+        );
+        const elsewhere = Object.entries(lockPackages)
+          .filter(
+            ([path, entry]) =>
+              path !== "" &&
+              entry.resolved &&
+              !entry.resolved.startsWith("https://registry.npmjs.org/"),
+          )
+          .map(([path, entry]) => `${path} -> ${entry.resolved}`);
+        assert(
+          elsewhere.length === 0,
+          `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+        );
+      },
+    );
+  const installed =
+    manifestChecked &&
+    check(`${label}: npm ci accepts the lock that init wrote`, () => {
+      const result = capture("npm", ["ci", "--no-audit", "--no-fund"], { cwd: flavorSite });
+      assert(
+        result.status === 0,
+        `npm ci exited with ${result.status}\n${result.stderr.slice(-600)}`,
+      );
+    });
+  if (installed) {
+    check(`${label}: astro check finds no error`, () => {
+      const result = capture("npm", ["run", "check"], { cwd: flavorSite });
+      assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+      assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+    });
+  }
+  const built =
+    installed &&
+    check(`${label}: the site builds`, () => {
+      const result = capture("npm", ["run", "build"], {
+        cwd: flavorSite,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(
+        result.status === 0,
+        `the build exited with ${result.status}\n${(result.stdout + result.stderr).slice(-800)}`,
+      );
+    });
+  if (built) {
+    const flavorDist = join(flavorSite, "dist");
+    check(`${label}: sitekit check passes on the site and on its build`, () => {
+      const result = kit(["check", "--dist", "site/dist"]);
+      assert(
+        result.status === 0,
+        `check exited with ${result.status}\n${result.stdout}${result.stderr}`,
+      );
+      assert(/Safe to publish/.test(result.stdout), `got: ${result.stdout}`);
+    });
+    check(
+      `${label}: the build has the files of the React site, and every page has the same HTML`,
+      () => {
+        const expected = htmlPages(dist);
+        const got = htmlPages(flavorDist);
+        assert(
+          JSON.stringify(got) === JSON.stringify(expected),
+          `different files: ${[...new Set([...expected, ...got])]
+            .filter((path) => expected.includes(path) !== got.includes(path))
+            .slice(0, 5)
+            .join(", ")}`,
+        );
+        const different = got.filter(
+          (path) =>
+            /\.html$/.test(path) &&
+            normalizeHtml(readFileSync(join(dist, path), "utf8")) !==
+              normalizeHtml(readFileSync(join(flavorDist, path), "utf8")),
+        );
+        assert(
+          different.length === 0,
+          `${different.length} of ${got.filter((path) => /\.html$/.test(path)).length} pages differ: ${different.slice(0, 5).join(", ")}`,
+        );
+      },
+    );
+    check(`${label}: no script that the build holds carries React`, () => {
+      const scripts = listFiles(join(flavorDist, "_astro")).filter((file) => /\.js$/.test(file));
+      assert(scripts.length > 0, "the build has no script, so this proves nothing");
+      const withReact = scripts.filter((file) =>
+        /react-dom|ReactCurrentDispatcher|__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED|react\.element/.test(
+          readFileSync(file, "utf8"),
+        ),
+      );
+      assert(
+        withReact.length === 0,
+        `React in: ${withReact.map((file) => relative(flavorDist, file)).join(", ")}`,
+      );
+    });
+    // Last, because it changes the build the checks above compare with the React one. The
+    // browser specs that run against every flavor read v1.3.0, as the React site shows it.
+    check(`${label}: a rebuild after a release shows the new version in the footer`, () => {
+      const manifest = join(repo, "package.json");
+      const original = readFileSync(manifest, "utf8");
+      writeFileSync(manifest, original.replace('"version": "1.2.3"', '"version": "1.3.0"'));
+      const result = capture("npm", ["run", "build"], {
+        cwd: flavorSite,
+        env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+      });
+      assert(
+        result.status === 0,
+        `the build exited with ${result.status}\n${(result.stdout + result.stderr).slice(-800)}`,
+      );
+      assert(
+        />v1\.3\.0</.test(readFileSync(join(flavorDist, "index.html"), "utf8")),
+        "the rebuilt footer does not show v1.3.0",
+      );
+    });
+  }
+}
 
 check(
   "the build prints the findings of the markdown with file and line, and does not fail on them",
@@ -1241,6 +1642,60 @@ check("the site of the project has a page for each component that has an example
     assert(html.includes(`npx docs-sitekit add ${name}`), `${name} has no add command`);
   }
 });
+// The kit's own site renders only React and shows the other flavors as source (decided in #141 and kept for Svelte in
+// #151), so nothing of Vue or Svelte may be in its manifest, its config, its build or the scripts of its pages.
+for (const { name, label, packages, integration, runtime } of [
+  {
+    name: "vue",
+    label: "Vue",
+    packages: /"vue"|@astrojs\/vue|@lucide\/vue/,
+    integration: /@astrojs\/vue|vue\(\)/,
+    runtime: /createVNode|@vue\/|__VUE_/,
+  },
+  {
+    name: "svelte",
+    label: "Svelte",
+    packages: /"svelte"|@astrojs\/svelte|@lucide\/svelte/,
+    integration: /@astrojs\/svelte|svelte\(\)/,
+    runtime: /svelte\/internal|\$\$_?(?:props|slots)|__svelte|@sveltejs\//,
+  },
+]) {
+  check(
+    `the site of the project is React only: no ${label} in its manifest, its config or its build, and its pages show the ${label} source`,
+    () => {
+      const template = join(ROOT, "template");
+      const manifest = readFileSync(join(template, "package.json"), "utf8");
+      assert(!packages.test(manifest), `the manifest of the template names ${label}`);
+      assert(
+        !integration.test(readFileSync(join(template, "astro.config.ts"), "utf8")),
+        `the Astro config of the template has the ${label} integration`,
+      );
+      const built = listFiles(join(OWN, "_astro")).filter((file) =>
+        new RegExp(name, "i").test(basename(file)),
+      );
+      assert(built.length === 0, `${label} files in the build: ${built.join(", ")}`);
+      const own = listFiles(OWN);
+      const sources = own.filter((file) => file.endsWith(`.${name}`));
+      assert(sources.length === 0, `${label} files in the build: ${sources.join(", ")}`);
+      const withRuntime = own
+        .filter((file) => file.endsWith(".js"))
+        .filter((file) => runtime.test(readFileSync(file, "utf8")));
+      assert(
+        withRuntime.length === 0,
+        `a script carries the ${label} runtime: ${withRuntime.join(", ")}`,
+      );
+      const page = readFileSync(join(OWN, "components", "tone-badge", "index.html"), "utf8");
+      assert(
+        page.includes(`id="${name}"`) && page.includes("<details"),
+        `the page shows no ${label} section`,
+      );
+      assert(
+        !new RegExp(`<script[^>]+src="[^"]*${name}`, "i").test(page),
+        `the page loads a script named after ${label}`,
+      );
+    },
+  );
+}
 check("the site of the project makes no request to another host from a component page", () => {
   const html = readFileSync(join(OWN, "components", "stat-row", "index.html"), "utf8");
   const hosts = [...html.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((match) => match[1]);
@@ -1752,7 +2207,6 @@ check(
     assert(previewPage.includes('sandbox="allow-scripts"'), "preview sandbox changed");
   },
 );
-
 console.log("5e/6 Recipes that add a framework: each one on a site of its own");
 // A recipe that adds a framework changes `integrations` in astro.config.ts, so it is not applied to the site above (see
 // OWN_SITE_RECIPES in recipes.mjs). Each one gets a repository of its own, which a Playwright server serves
@@ -2068,6 +2522,483 @@ check(`${COMBINATION}: each of the three runtimes is in the build, in a file of 
 check(`${COMBINATION}: check --dist passes on the build`, () => {
   assert(/Safe to publish/.test(threeKit(["check", "--dist", "site/dist"])), "check --dist failed");
 });
+
+console.log("5h/6 The Vue flavor: the components of the site in Vue, in a site made by init");
+// This site has React and the flavor, so a page can show a component of each and a spec can compare them. The flavor is
+// applied over the site that `init` made: its components over the site's, its packages added, then `npm install` writes
+// the lockfile. The site a person gets, with no React in it, is the one of section 4b. The page of the first fixture shows the Vue badge and the React badge side by
+// side, and e2e/specs/flavor-vue.spec.ts compares them. The page of the second shows each interactive island in Vue and
+// in React, and e2e/specs/flavor-vue-islands.spec.ts drives both. The site is `flavor-vue`, served under /flavor-vue/.
+const FLAVOR_REPO = join(WORK, "flavor-vue-repo");
+const FLAVOR_SITE = join(FLAVOR_REPO, "site");
+const flavorKit = (args) => run("node", [CLI, ...args], { cwd: FLAVOR_REPO });
+mkdirSync(FLAVOR_REPO, { recursive: true });
+run("git", ["init", "-q", "-b", "main"], { cwd: FLAVOR_REPO });
+run("git", ["remote", "add", "origin", "https://github.com/demo/flavor-vue.git"], {
+  cwd: FLAVOR_REPO,
+});
+write(
+  join(FLAVOR_REPO, "package.json"),
+  JSON.stringify({
+    name: "flavor-vue",
+    version: "1.0.0",
+    description: "A project with a documentation site that has Vue components.",
+    license: "MIT",
+  }),
+);
+write(join(FLAVOR_REPO, "README.md"), "# Flavor Vue\n\nA project with Vue components.\n");
+write(join(FLAVOR_REPO, "LICENSE"), "MIT License\n");
+write(
+  join(FLAVOR_REPO, "docs", "getting-started.md"),
+  "# Getting started\n\nInstall the package and use it.\n",
+);
+flavorKit(["init"]);
+const flavorConfigPath = join(FLAVOR_SITE, "sitekit.config.json");
+const flavorConfig = JSON.parse(readFileSync(flavorConfigPath, "utf8"));
+flavorConfig.deploy.repositoryVisibility = "public";
+// The hero draws a badge only when the config has one, and the hero passes `className` to the badge.
+flavorConfig.hero.badge = "Vue components";
+writeFileSync(flavorConfigPath, `${JSON.stringify(flavorConfig, null, 2)}\n`);
+const flavorApplied = applyFlavorOverReact(
+  "vue",
+  FLAVOR_SITE,
+  join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
+);
+applyRecipe("vue-tone-badge", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-islands", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-batch-a", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("vue-batch-b", FLAVOR_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: FLAVOR_SITE });
+check(
+  "flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
+  () => {
+    for (const path of flavorApplied.written) {
+      assert(existsSync(join(FLAVOR_SITE, path)), `missing ${path}`);
+    }
+    assert(!existsSync(join(FLAVOR_SITE, "flavors")), "the site has a flavors folder");
+    assert(!existsSync(join(FLAVOR_SITE, "flavor.json")), "flavor.json was copied");
+  },
+);
+check(
+  "flavor: the site depends on no sitekit package and on no private registry, Vue included",
+  () => {
+    const manifest = readFileSync(join(FLAVOR_SITE, "package.json"), "utf8");
+    const lock = readFileSync(join(FLAVOR_SITE, "package-lock.json"), "utf8");
+    assert(/"vue": "\^3\./.test(manifest) && /"@astrojs\/vue": "\^7\./.test(manifest), "no Vue");
+    assert(/"@lucide\/vue": "\^1\./.test(manifest), "no icons for Vue");
+    assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
+    assert(!existsSync(join(FLAVOR_SITE, ".npmrc")), "the site has an .npmrc");
+    assert(!/npm\.pkg\.github\.com/.test(lock), "the lockfile points at a private registry");
+    const elsewhere = Object.entries(JSON.parse(lock).packages)
+      .filter(
+        ([name, entry]) =>
+          name !== "" &&
+          entry.resolved &&
+          !entry.resolved.startsWith("https://registry.npmjs.org/"),
+      )
+      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+    assert(
+      elsewhere.length === 0,
+      `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+    );
+  },
+);
+check("flavor: astro check accepts the `.vue` file and checks its props", () => {
+  const result = capture("npm", ["run", "check"], { cwd: FLAVOR_SITE });
+  assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+  assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: FLAVOR_SITE,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+check("flavor: the site builds, passes check --dist, and has a page of each fixture", () => {
+  const page = join(FLAVOR_SITE, "dist", "flavor-tone-badge", "index.html");
+  assert(existsSync(page), "no page for the fixture");
+  const html = readFileSync(page, "utf8");
+  assert(/data-flavor-list="vue"/.test(html) && /data-flavor-list="react"/.test(html), "lists");
+  const islands = join(FLAVOR_SITE, "dist", "flavor-islands", "index.html");
+  assert(existsSync(islands), "no page for the islands");
+  const islandsHtml = readFileSync(islands, "utf8");
+  assert(
+    /data-flavor-list="vue-box"/.test(islandsHtml) &&
+      /data-flavor-list="react-box"/.test(islandsHtml),
+    "boxes",
+  );
+  const batch = join(FLAVOR_SITE, "dist", "flavor-batch-a", "index.html");
+  assert(existsSync(batch), "no page for the fixture of batch A");
+  const batchHtml = readFileSync(batch, "utf8");
+  for (const name of [
+    "icon",
+    "section-header",
+    "stat-row",
+    "page-info",
+    "flow-diagram",
+    "command-table",
+    "reference-table",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchHtml),
+      `batch A has no section for ${name}`,
+    );
+  }
+  const batchB = join(FLAVOR_SITE, "dist", "flavor-batch-b", "index.html");
+  assert(existsSync(batchB), "no page for the fixture of batch B");
+  const batchBHtml = readFileSync(batchB, "utf8");
+  for (const name of [
+    "feature-grid",
+    "item-card",
+    "callout",
+    "breadcrumbs",
+    "breadcrumb",
+    "button",
+    "side-card",
+    "site-footer",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchBHtml),
+      `batch B has no section for ${name}`,
+    );
+  }
+  assert(
+    /Safe to publish/.test(flavorKit(["check", "--dist", "site/dist"])),
+    "check --dist failed",
+  );
+});
+// The scripts that a page loads: the ones it names, and the ones those import. `@astrojs/vue` writes its client chunk
+// into dist whether or not a page uses it, so a file that holds Vue is not a failure unless a page reaches it.
+const FLAVOR_DIST = join(FLAVOR_SITE, "dist");
+const FLAVOR_BASE = "/flavor-vue/";
+const flavorHasVue = (file) =>
+  /createSSRApp|createApp\(|__VUE|@vue\/|vue\.runtime/.test(readFileSync(file, "utf8"));
+const flavorScriptsFrom = (addresses) => {
+  const queue = addresses.map((address) => join(FLAVOR_DIST, address.replace(FLAVOR_BASE, "")));
+  const seen = new Set();
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+      queue.push(join(file, "..", next[1]));
+    }
+  }
+  return [...seen];
+};
+const flavorLoadedBy = (page) => {
+  const html = readFileSync(join(FLAVOR_DIST, page), "utf8");
+  const addresses = [
+    ...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g),
+  ].map((match) => match[1]);
+  return { html, scripts: flavorScriptsFrom(addresses) };
+};
+check(
+  "flavor: the badge is HTML from the server, a page with no island loads no Vue, and none loads an icon set",
+  () => {
+    for (const page of [
+      "flavor-tone-badge/index.html",
+      "flavor-batch-a/index.html",
+      "flavor-batch-b/index.html",
+      "docs/getting-started/index.html",
+    ]) {
+      const { html, scripts } = flavorLoadedBy(page);
+      assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+      assert(
+        !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+        "the badge is an island",
+      );
+      const withVue = scripts.filter(flavorHasVue);
+      assert(withVue.length === 0, `${page} loads Vue: ${withVue.join(", ")}`);
+      // `Icon` holds the whole lucide set and runs on the server only: no script that a page loads carries an icon of it.
+      const withIcons = scripts.filter((file) =>
+        /ShieldCheck|shield-check|lucide-layers/.test(readFileSync(file, "utf8")),
+      );
+      assert(withIcons.length === 0, `${page} loads an icon set: ${withIcons.join(", ")}`);
+    }
+  },
+);
+check(
+  "flavor: the islands hydrate with Vue, only on the pages that have one, and their weight is reported",
+  () => {
+    const islands = (html, name) =>
+      [...html.matchAll(/<astro-island[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`component-export="${name}"`));
+    const attribute = (tag, name) => new RegExp(` ${name}="([^"]+)"`).exec(tag)?.[1];
+    const page = flavorLoadedBy("flavor-islands/index.html");
+    const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+    for (const name of ["CommandBox", "SourceToHtmlTabs"]) {
+      const [vue, react] = [true, false].map((wanted) =>
+        islands(page.html, name).find((tag) => {
+          const scripts = flavorScriptsFrom([
+            attribute(tag, "component-url"),
+            attribute(tag, "renderer-url"),
+          ]);
+          return scripts.some(flavorHasVue) === wanted;
+        }),
+      );
+      assert(vue && react, `${name}: no island for each flavor`);
+      // What the island costs a visitor who has nothing cached: its chunk, its renderer and what those import, gzipped.
+      const weigh = (tag) =>
+        flavorScriptsFrom([attribute(tag, "component-url"), attribute(tag, "renderer-url")])
+          .map((file) => gzipSync(readFileSync(file)).length)
+          .reduce((total, size) => total + size, 0);
+      console.log(
+        `  ${name}, gzip with its runtime: Vue ${kb(weigh(vue))}, React ${kb(weigh(react))}`,
+      );
+    }
+    // The hero of the home page has a CommandBox, so the home page is the second page that loads Vue.
+    const home = flavorLoadedBy("index.html");
+    assert(islands(home.html, "CommandBox").length > 0, "the home page has no CommandBox island");
+    assert(
+      home.scripts.filter(flavorHasVue).length > 0,
+      "the home page loads no Vue for its island",
+    );
+  },
+);
+
+console.log("5i/6 The Svelte flavor: the components of the site in Svelte, in a site made by init");
+// This site has React and the flavor, so a page can show a component of each and a spec can compare them. The flavor is
+// applied over the site that `init` made: its components over the site's, its packages added, then `npm install` writes
+// the lockfile. The site a person gets, with no React, is the one of section 4b. The page of the first fixture shows the Svelte badge and the React badge side by
+// side, and e2e/specs/flavor-svelte.spec.ts compares them. The page of the second shows each interactive island in Svelte
+// and in React, and e2e/specs/flavor-svelte-islands.spec.ts drives both. The page of the third shows each component of
+// Batch A in Svelte and in React, and flavor-svelte.spec.ts compares those too, and so does the page of the fourth for
+// Batch B and the two primitives. The site is `flavor-svelte`, served under /flavor-svelte/.
+const SVELTE_REPO = join(WORK, "flavor-svelte-repo");
+const SVELTE_SITE = join(SVELTE_REPO, "site");
+const svelteKit = (args) => run("node", [CLI, ...args], { cwd: SVELTE_REPO });
+mkdirSync(SVELTE_REPO, { recursive: true });
+run("git", ["init", "-q", "-b", "main"], { cwd: SVELTE_REPO });
+run("git", ["remote", "add", "origin", "https://github.com/demo/flavor-svelte.git"], {
+  cwd: SVELTE_REPO,
+});
+write(
+  join(SVELTE_REPO, "package.json"),
+  JSON.stringify({
+    name: "flavor-svelte",
+    version: "1.0.0",
+    description: "A project with a documentation site that has Svelte components.",
+    license: "MIT",
+  }),
+);
+write(join(SVELTE_REPO, "README.md"), "# Flavor Svelte\n\nA project with Svelte components.\n");
+write(join(SVELTE_REPO, "LICENSE"), "MIT License\n");
+write(
+  join(SVELTE_REPO, "docs", "getting-started.md"),
+  "# Getting started\n\nInstall the package and use it.\n",
+);
+svelteKit(["init"]);
+const svelteConfigPath = join(SVELTE_SITE, "sitekit.config.json");
+const svelteConfig = JSON.parse(readFileSync(svelteConfigPath, "utf8"));
+svelteConfig.deploy.repositoryVisibility = "public";
+// The hero draws a badge only when the config has one, and the hero passes `className` to the badge.
+svelteConfig.hero.badge = "Svelte components";
+writeFileSync(svelteConfigPath, `${JSON.stringify(svelteConfig, null, 2)}\n`);
+const svelteApplied = applyFlavorOverReact(
+  "svelte",
+  SVELTE_SITE,
+  join(TOOLS, "node_modules", ...PACKAGE.split("/"), "template"),
+);
+applyRecipe("svelte-tone-badge", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-islands", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-batch-a", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+applyRecipe("svelte-batch-b", SVELTE_REPO, { recipesDir: join(ROOT, "e2e", "flavors") });
+runLoud("npm", ["install", "--no-audit", "--no-fund"], { cwd: SVELTE_SITE });
+check(
+  "svelte flavor: the files of the packed flavor are in the site, and `init` left no flavors folder",
+  () => {
+    for (const path of svelteApplied.written) {
+      assert(existsSync(join(SVELTE_SITE, path)), `missing ${path}`);
+    }
+    assert(!existsSync(join(SVELTE_SITE, "flavors")), "the site has a flavors folder");
+    assert(!existsSync(join(SVELTE_SITE, "flavor.json")), "flavor.json was copied");
+  },
+);
+check(
+  "svelte flavor: the site depends on no sitekit package and on no private registry, Svelte included",
+  () => {
+    const manifest = readFileSync(join(SVELTE_SITE, "package.json"), "utf8");
+    const lock = readFileSync(join(SVELTE_SITE, "package-lock.json"), "utf8");
+    assert(
+      /"svelte": "\^5\./.test(manifest) && /"@astrojs\/svelte": "\^9\./.test(manifest),
+      "no Svelte",
+    );
+    assert(/"@lucide\/svelte": "\^1\./.test(manifest), "no icons for Svelte");
+    assert(!/"vue"|@astrojs\/vue/.test(manifest), "the Svelte site has Vue");
+    assert(!(manifest + lock).includes("docs-sitekit"), "the site depends on the CLI");
+    assert(!existsSync(join(SVELTE_SITE, ".npmrc")), "the site has an .npmrc");
+    assert(!/npm\.pkg\.github\.com/.test(lock), "the lockfile points at a private registry");
+    const elsewhere = Object.entries(JSON.parse(lock).packages)
+      .filter(
+        ([name, entry]) =>
+          name !== "" &&
+          entry.resolved &&
+          !entry.resolved.startsWith("https://registry.npmjs.org/"),
+      )
+      .map(([name, entry]) => `${name} -> ${entry.resolved}`);
+    assert(
+      elsewhere.length === 0,
+      `not from the public registry: ${elsewhere.slice(0, 3).join(", ")}`,
+    );
+  },
+);
+// `astro check` resolves the import of a `.svelte` file through the shim of `@astrojs/svelte`, and does not type the props
+// (found in #143), so this proves that the import resolves and that nothing else in the site broke. It is not a type check.
+check("svelte flavor: astro check accepts the `.svelte` file and its barrel, with 0 errors", () => {
+  const result = capture("npm", ["run", "check"], { cwd: SVELTE_SITE });
+  assert(result.status === 0, `astro check exited with ${result.status}\n${result.stdout}`);
+  assert(/0 errors/.test(result.stdout), `got: ${result.stdout.slice(-300)}`);
+});
+runLoud("npm", ["run", "build"], {
+  cwd: SVELTE_SITE,
+  env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
+});
+check("svelte flavor: the site builds, passes check --dist, and has a page of each fixture", () => {
+  const page = join(SVELTE_SITE, "dist", "flavor-tone-badge", "index.html");
+  assert(existsSync(page), "no page for the fixture");
+  const html = readFileSync(page, "utf8");
+  assert(/data-flavor-list="svelte"/.test(html) && /data-flavor-list="react"/.test(html), "lists");
+  const islands = join(SVELTE_SITE, "dist", "flavor-islands", "index.html");
+  assert(existsSync(islands), "no page for the islands");
+  const islandsHtml = readFileSync(islands, "utf8");
+  assert(
+    /data-flavor-list="svelte-box"/.test(islandsHtml) &&
+      /data-flavor-list="react-box"/.test(islandsHtml),
+    "boxes",
+  );
+  const batch = join(SVELTE_SITE, "dist", "flavor-batch-a", "index.html");
+  assert(existsSync(batch), "no page for the fixture of batch A");
+  const batchHtml = readFileSync(batch, "utf8");
+  for (const name of [
+    "icon",
+    "section-header",
+    "stat-row",
+    "page-info",
+    "flow-diagram",
+    "command-table",
+    "reference-table",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchHtml),
+      `batch A has no section for ${name}`,
+    );
+  }
+  const batchB = join(SVELTE_SITE, "dist", "flavor-batch-b", "index.html");
+  assert(existsSync(batchB), "no page for the fixture of batch B");
+  const batchBHtml = readFileSync(batchB, "utf8");
+  for (const name of [
+    "feature-grid",
+    "item-card",
+    "callout",
+    "breadcrumbs",
+    "breadcrumb",
+    "button",
+    "side-card",
+    "site-footer",
+  ]) {
+    assert(
+      new RegExp(`<section data-case="${name}">`).test(batchBHtml),
+      `batch B has no section for ${name}`,
+    );
+  }
+  assert(
+    /Safe to publish/.test(svelteKit(["check", "--dist", "site/dist"])),
+    "check --dist failed",
+  );
+});
+// The scripts that a page loads: the ones it names, and the ones those import. A chunk that holds Svelte is not a failure
+// unless a page reaches it, as with the Vue flavor. The runtime of Svelte names itself: it sets `globalThis.__svelte` and
+// its errors link to svelte.dev/e/.
+const SVELTE_DIST = join(SVELTE_SITE, "dist");
+const SVELTE_BASE = "/flavor-svelte/";
+const svelteHasSvelte = (file) => /__svelte|svelte\.dev\/e\//.test(readFileSync(file, "utf8"));
+const svelteScriptsFrom = (addresses) => {
+  const queue = addresses.map((address) => join(SVELTE_DIST, address.replace(SVELTE_BASE, "")));
+  const seen = new Set();
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    for (const next of readFileSync(file, "utf8").matchAll(/["'](\.\/[^"']+\.js)["']/g)) {
+      queue.push(join(file, "..", next[1]));
+    }
+  }
+  return [...seen];
+};
+const svelteLoadedBy = (page) => {
+  const html = readFileSync(join(SVELTE_DIST, page), "utf8");
+  const addresses = [
+    ...html.matchAll(/(?:src|renderer-url|component-url|href)="([^"]+\.js)"/g),
+  ].map((match) => match[1]);
+  return { html, scripts: svelteScriptsFrom(addresses) };
+};
+check(
+  "svelte flavor: the badge is HTML from the server, a page with no island loads no Svelte, and none loads an icon set",
+  () => {
+    for (const page of [
+      "flavor-tone-badge/index.html",
+      "flavor-batch-a/index.html",
+      "flavor-batch-b/index.html",
+      "docs/getting-started/index.html",
+    ]) {
+      const { html, scripts } = svelteLoadedBy(page);
+      assert(scripts.length > 0, `${page} loads no script, so this check proves nothing`);
+      assert(
+        !/<astro-island[^>]*component-url="[^"]*tone-badge/.test(html),
+        "the badge is an island",
+      );
+      const withSvelte = scripts.filter(svelteHasSvelte);
+      assert(withSvelte.length === 0, `${page} loads Svelte: ${withSvelte.join(", ")}`);
+      // `Icon` holds the whole lucide set and runs on the server only: no script that a page loads carries an icon of it.
+      const withIcons = scripts.filter((file) =>
+        /ShieldCheck|shield-check|lucide-layers/.test(readFileSync(file, "utf8")),
+      );
+      assert(withIcons.length === 0, `${page} loads an icon set: ${withIcons.join(", ")}`);
+    }
+  },
+);
+check(
+  "svelte flavor: the islands hydrate with Svelte, only on the pages that have one, and no page loads the icon set",
+  () => {
+    const islands = (html, name) =>
+      [...html.matchAll(/<astro-island[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`component-export="${name}"`));
+    const attribute = (tag, name) => new RegExp(` ${name}="([^"]+)"`).exec(tag)?.[1];
+    const page = svelteLoadedBy("flavor-islands/index.html");
+    const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
+    // What an island costs a visitor who has nothing cached: its chunk, its renderer and what those import, gzipped.
+    const scriptsOf = (tag) =>
+      svelteScriptsFrom([attribute(tag, "component-url"), attribute(tag, "renderer-url")]);
+    const weigh = (tag) =>
+      scriptsOf(tag)
+        .map((file) => gzipSync(readFileSync(file)).length)
+        .reduce((total, size) => total + size, 0);
+    for (const name of ["CommandBox", "SourceToHtmlTabs"]) {
+      const [svelte, react] = [true, false].map((wanted) =>
+        islands(page.html, name).find((tag) => scriptsOf(tag).some(svelteHasSvelte) === wanted),
+      );
+      assert(svelte && react, `${name}: no island for each flavor`);
+      console.log(
+        `  ${name}, gzip with its runtime: Svelte ${kb(weigh(svelte))}, React ${kb(weigh(react))}`,
+      );
+    }
+    // The hero of the home page has a CommandBox, so the home page is the second page that loads Svelte.
+    const home = svelteLoadedBy("index.html");
+    assert(islands(home.html, "CommandBox").length > 0, "the home page has no CommandBox island");
+    assert(
+      home.scripts.filter(svelteHasSvelte).length > 0,
+      "the home page loads no Svelte for its island",
+    );
+    // An island imports `Check` and `Copy` by name, so no script that a page loads carries another icon of the set.
+    for (const { scripts } of [page, home]) {
+      const withIcons = scripts.filter((file) =>
+        /ShieldCheck|shield-check|lucide-layers/.test(readFileSync(file, "utf8")),
+      );
+      assert(withIcons.length === 0, `a page loads an icon set: ${withIcons.join(", ")}`);
+    }
+  },
+);
 
 console.log("5b/6 Upgrade a site made by the published 0.1.0");
 // The real 0.1.0 from the registry makes a site, and this build upgrades it. Nothing here is a copy:

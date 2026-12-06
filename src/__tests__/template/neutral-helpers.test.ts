@@ -85,8 +85,13 @@ describe("neutral code stays out of React files, enforced", () => {
   const relativeTo = (file: string) => (path: string) =>
     path.startsWith(".") ? join(file, "..", path) : alias(path);
 
-  it("no `.astro` file of the template, its examples or the recipes imports a helper from a `.tsx` file", () => {
-    const offenders = [...files(SRC), ...files(join(ROOT, "e2e", "recipes"))]
+  it("no `.astro` file of the template, its examples, the recipes or the flavors imports a helper from a `.tsx` file", () => {
+    const offenders = [
+      ...files(SRC),
+      ...files(join(ROOT, "e2e", "recipes")),
+      ...files(join(ROOT, "e2e", "flavors")),
+      ...files(join(ROOT, "template", "flavors")),
+    ]
       .filter((file) => file.endsWith(".astro"))
       .flatMap((file) =>
         helpersInReactFiles(readFileSync(file, "utf8"), relativeTo(file)).map(

@@ -1,3 +1,4 @@
+import { DEFAULT_FRAMEWORK, filesFor, frameworkOfLock } from "./flavors";
 import { LOCK_FILE } from "./init-site";
 import type { SiteLock } from "./init-site";
 import { joinPath } from "./paths";
@@ -74,6 +75,8 @@ export interface UpgradeResult {
   from: string;
   /** The version of the kit that ran the upgrade. */
   to: string;
+  /** The flavor of the site, from its lock. A site made with React has none, and so has its result. */
+  flavor?: string;
   /** True when nothing was written. */
   dryRun: boolean;
   dryRunReason?: DryRunReason;
@@ -171,7 +174,12 @@ function readLock(fs: FileSystem, path: string, siteDir: string): SiteLock {
   ) {
     throw new Error(`${siteDir}/${LOCK_FILE} is not a lock file written by sitekit.`);
   }
-  return { sitekit: lock.sitekit, files: { ...(files as Record<string, string>) } };
+  // The flavor stays as it is, even when it is not valid: `upgradeSite` checks it before it reads anything else.
+  return {
+    sitekit: lock.sitekit,
+    ...(lock.flavor === undefined ? {} : { flavor: lock.flavor as string }),
+    files: { ...(files as Record<string, string>) },
+  };
 }
 
 /**
@@ -209,6 +217,8 @@ export function upgradeSite(deps: UpgradeDeps, options: UpgradeOptions): Upgrade
   const lockPath = joinPath(siteAbs, LOCK_FILE);
   assertManagedPaths(fs, siteAbs, [LOCK_FILE, "package.json", CONFIG_FILE]);
   const lock = readLock(fs, lockPath, options.siteDir);
+  // The site keeps the flavor it was made with: its files come from the flavor, and a wrong value stops here.
+  const framework = frameworkOfLock(template, lock);
   const oldLock: Record<string, string> = { ...lock.files };
 
   let dryRun = options.dryRun === true;
@@ -222,6 +232,7 @@ export function upgradeSite(deps: UpgradeDeps, options: UpgradeOptions): Upgrade
   const result: UpgradeResult = {
     from: lock.sitekit,
     to: template.version(),
+    ...(framework === DEFAULT_FRAMEWORK ? {} : { flavor: framework }),
     dryRun,
     ...(dryRunReason ? { dryRunReason } : {}),
     replaced: [],
@@ -240,7 +251,7 @@ export function upgradeSite(deps: UpgradeDeps, options: UpgradeOptions): Upgrade
   const removals: string[] = [];
   const moves: Array<{ from: string; to: string; content: string }> = [];
   const shipped = new Set<string>();
-  const kitFiles = [...template.files()].sort((a, b) => a.path.localeCompare(b.path));
+  const kitFiles = [...filesFor(template, framework)].sort((a, b) => a.path.localeCompare(b.path));
   assertManagedPaths(
     fs,
     siteAbs,
@@ -414,7 +425,15 @@ export function upgradeSite(deps: UpgradeDeps, options: UpgradeOptions): Upgrade
     if (lockChanged) {
       fs.writeText(
         lockPath,
-        `${JSON.stringify({ sitekit: result.to, files: lock.files } satisfies SiteLock, null, 2)}\n`,
+        `${JSON.stringify(
+          {
+            sitekit: result.to,
+            ...(lock.flavor === undefined ? {} : { flavor: lock.flavor }),
+            files: lock.files,
+          } satisfies SiteLock,
+          null,
+          2,
+        )}\n`,
       );
     }
   }

@@ -3,6 +3,7 @@ import type {
   ComponentRegistry,
   Environment,
   FileSystem,
+  FlavorSource,
   RepositoryVisibility,
   TemplateFile,
   TemplateSource,
@@ -81,7 +82,13 @@ export const registry: ComponentRegistry = {
 };
 
 export function fakeTemplate(
-  overrides: { files?: TemplateFile[]; version?: string; workflow?: string } = {},
+  overrides: {
+    files?: TemplateFile[];
+    version?: string;
+    workflow?: string;
+    flavors?: Record<string, FlavorSource>;
+    registry?: ComponentRegistry;
+  } = {},
 ): TemplateSource {
   const files = overrides.files ?? [
     {
@@ -113,8 +120,14 @@ export function fakeTemplate(
   ];
   return {
     files: () => files,
+    flavors: () => Object.keys(overrides.flavors ?? {}).sort(),
+    flavor: (name) => {
+      const flavor = overrides.flavors?.[name];
+      if (!flavor) throw new Error(`There is no flavor "${name}".`);
+      return flavor;
+    },
     workflow: () => overrides.workflow ?? "run: npx sitekit@__SITEKIT_VERSION__ check\n",
-    registry: () => registry,
+    registry: () => overrides.registry ?? registry,
     version: () => overrides.version ?? "0.1.0",
   };
 }

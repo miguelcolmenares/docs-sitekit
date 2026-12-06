@@ -15,7 +15,21 @@
         "src/presentation/components/ui/button-variants.ts"
       ],
       "requires": ["cn"],
-      "example": "src/examples/button"
+      "example": "src/examples/button",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/ui/button.vue",
+            "src/presentation/components/ui/button.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/button.svelte",
+            "src/presentation/components/ui/button.ts"
+          ]
+        }
+      }
     },
     "badge": {
       "description": "Badge, from shadcn/ui.",
@@ -45,7 +59,33 @@
     "breadcrumb": {
       "description": "Breadcrumb, from shadcn/ui.",
       "files": ["src/presentation/components/ui/breadcrumb.tsx"],
-      "requires": ["cn"]
+      "requires": ["cn"],
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/ui/breadcrumb.vue",
+            "src/presentation/components/ui/breadcrumb-list.vue",
+            "src/presentation/components/ui/breadcrumb-item.vue",
+            "src/presentation/components/ui/breadcrumb-link.vue",
+            "src/presentation/components/ui/breadcrumb-page.vue",
+            "src/presentation/components/ui/breadcrumb-separator.vue",
+            "src/presentation/components/ui/breadcrumb-ellipsis.vue",
+            "src/presentation/components/ui/breadcrumb.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/ui/breadcrumb.svelte",
+            "src/presentation/components/ui/breadcrumb-list.svelte",
+            "src/presentation/components/ui/breadcrumb-item.svelte",
+            "src/presentation/components/ui/breadcrumb-link.svelte",
+            "src/presentation/components/ui/breadcrumb-page.svelte",
+            "src/presentation/components/ui/breadcrumb-separator.svelte",
+            "src/presentation/components/ui/breadcrumb-ellipsis.svelte",
+            "src/presentation/components/ui/breadcrumb.ts"
+          ]
+        }
+      }
     },
     "sheet": {
       "description": "Sheet, from shadcn/ui.",
@@ -61,7 +101,21 @@
       "description": "The only way to show a status color.",
       "files": ["src/presentation/components/site/tone-badge.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/tone-badge"
+      "example": "src/examples/tone-badge",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/tone-badge.vue",
+            "src/presentation/components/site/tone-badge.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/tone-badge.svelte",
+            "src/presentation/components/site/tone-badge.ts"
+          ]
+        }
+      }
     },
     "icon": {
       "description": "A lucide icon by its kebab-case name, or a brand logo as brand:<slug>.",
@@ -74,25 +128,85 @@
         "src/domain/brands/custom-svg.ts"
       ],
       "requires": [],
-      "example": "src/examples/icon"
+      "example": "src/examples/icon",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/icon.vue",
+            "src/presentation/components/site/icon.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/icon.svelte",
+            "src/presentation/components/site/icon.ts"
+          ]
+        }
+      }
     },
     "section-header": {
       "description": "Mono eyebrow, heading and lede.",
       "files": ["src/presentation/components/site/section-header.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/section-header"
+      "example": "src/examples/section-header",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/section-header.vue",
+            "src/presentation/components/site/section-header.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/section-header.svelte",
+            "src/presentation/components/site/section-header.ts"
+          ]
+        }
+      }
     },
     "command-box": {
       "description": "A copyable shell command.",
       "files": ["src/presentation/components/site/command-box.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/command-box"
+      "example": "src/examples/command-box",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/command-box.vue",
+            "src/presentation/components/site/command-box.ts",
+            "src/presentation/command-box/copy.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-box.svelte",
+            "src/presentation/components/site/command-box.ts",
+            "src/presentation/command-box/copy.ts"
+          ]
+        }
+      }
     },
     "item-card": {
       "description": "ItemCard and CardGrid for catalogs.",
       "files": ["src/presentation/components/site/item-card.tsx"],
       "requires": ["cn", "icon", "tone-badge"],
-      "example": "src/examples/item-card"
+      "example": "src/examples/item-card",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/item-card.vue",
+            "src/presentation/components/site/card-grid.vue",
+            "src/presentation/components/site/item-card.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/item-card.svelte",
+            "src/presentation/components/site/card-grid.svelte",
+            "src/presentation/components/site/item-card.ts"
+          ]
+        }
+      }
     },
     "catalog-filter": {
       "description": "A text field and tag buttons that narrow the cards of an index page, with the state in the address.",
@@ -110,13 +224,41 @@
       "description": "Icon, eyebrow, title and text.",
       "files": ["src/presentation/components/site/feature-grid.tsx"],
       "requires": ["icon"],
-      "example": "src/examples/feature-grid"
+      "example": "src/examples/feature-grid",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/feature-grid.vue",
+            "src/presentation/components/site/feature-grid.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/feature-grid.svelte",
+            "src/presentation/components/site/feature-grid.ts"
+          ]
+        }
+      }
     },
     "stat-row": {
       "description": "Two to five numbers, each with a label and a note.",
       "files": ["src/presentation/components/site/stat-row.tsx"],
       "requires": [],
-      "example": "src/examples/stat-row"
+      "example": "src/examples/stat-row",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/stat-row.vue",
+            "src/presentation/components/site/stat-row.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/stat-row.svelte",
+            "src/presentation/components/site/stat-row.ts"
+          ]
+        }
+      }
     },
     "source-to-html": {
       "description": "A Markdown sample of the home page, with its source, its preview and the HTML it builds.",
@@ -125,13 +267,43 @@
         "src/presentation/components/site/source-to-html-tabs.tsx"
       ],
       "requires": ["cn"],
-      "example": "src/examples/source-to-html"
+      "example": "src/examples/source-to-html",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/source-to-html-tabs.vue",
+            "src/presentation/components/site/source-to-html-tabs.ts",
+            "src/presentation/source-to-html/tabs.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/source-to-html-tabs.svelte",
+            "src/presentation/components/site/source-to-html-tabs.ts",
+            "src/presentation/source-to-html/tabs.ts"
+          ]
+        }
+      }
     },
     "page-info": {
       "description": "The line at the foot of a page: an edit link and the date of the last change.",
       "files": ["src/presentation/components/site/page-info.tsx"],
       "requires": [],
-      "example": "src/examples/page-info"
+      "example": "src/examples/page-info",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/page-info.vue",
+            "src/presentation/components/site/page-info.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/page-info.svelte",
+            "src/presentation/components/site/page-info.ts"
+          ]
+        }
+      }
     },
     "side-card": {
       "description": "A card of metadata, links and tags beside the text of a detail page, collapsed on a phone.",
@@ -141,37 +313,121 @@
         "src/domain/side-card.ts"
       ],
       "requires": ["catalog-filter"],
-      "example": "src/examples/side-card"
+      "example": "src/examples/side-card",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/side-card.vue",
+            "src/presentation/components/site/side-card.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/side-card.svelte",
+            "src/presentation/components/site/side-card.ts"
+          ]
+        }
+      }
     },
     "reference-table": {
       "description": "A table for a reference: names in code, a type, a default, allowed values and a text, in a scrollable region.",
       "files": ["src/presentation/components/site/reference-table.tsx"],
       "requires": [],
-      "example": "src/examples/reference-table"
+      "example": "src/examples/reference-table",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/reference-table.vue",
+            "src/presentation/components/site/reference-table.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/reference-table.svelte",
+            "src/presentation/components/site/reference-table.ts"
+          ]
+        }
+      }
     },
     "flow-diagram": {
       "description": "Steps in a row that stack on small screens.",
       "files": ["src/presentation/components/site/flow-diagram.tsx"],
       "requires": [],
-      "example": "src/examples/flow-diagram"
+      "example": "src/examples/flow-diagram",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/flow-diagram.vue",
+            "src/presentation/components/site/flow-diagram.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/flow-diagram.svelte",
+            "src/presentation/components/site/flow-diagram.ts"
+          ]
+        }
+      }
     },
     "command-table": {
       "description": "A command and what it does.",
       "files": ["src/presentation/components/site/command-table.tsx"],
       "requires": [],
-      "example": "src/examples/command-table"
+      "example": "src/examples/command-table",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/command-table.vue",
+            "src/presentation/components/site/command-table.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/command-table.svelte",
+            "src/presentation/components/site/command-table.ts"
+          ]
+        }
+      }
     },
     "callout": {
       "description": "A note, a tip, an important point, a warning or a caution.",
       "files": ["src/presentation/components/site/callout.tsx"],
       "requires": ["cn"],
-      "example": "src/examples/callout"
+      "example": "src/examples/callout",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/callout.vue",
+            "src/presentation/components/site/callout.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/callout.svelte",
+            "src/presentation/components/site/callout.ts"
+          ]
+        }
+      }
     },
     "breadcrumbs": {
       "description": "Breadcrumb trail for a page.",
       "files": ["src/presentation/components/site/breadcrumbs.tsx"],
       "requires": ["breadcrumb"],
-      "example": "src/examples/breadcrumbs"
+      "example": "src/examples/breadcrumbs",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/breadcrumbs.vue",
+            "src/presentation/components/site/breadcrumbs.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/breadcrumbs.svelte",
+            "src/presentation/components/site/breadcrumbs.ts"
+          ]
+        }
+      }
     },
     "mobile-menu": {
       "description": "Navigation dialog when the complete inline header does not fit, a native dialog and a few lines of script. The layout renders it, and the button in the site header opens it.",
@@ -202,7 +458,21 @@
       "description": "Brand, link columns and a legal bar.",
       "files": ["src/presentation/components/site/site-footer.tsx"],
       "requires": [],
-      "example": "src/examples/site-footer"
+      "example": "src/examples/site-footer",
+      "flavors": {
+        "vue": {
+          "files": [
+            "src/presentation/components/site/site-footer.vue",
+            "src/presentation/components/site/site-footer.ts"
+          ]
+        },
+        "svelte": {
+          "files": [
+            "src/presentation/components/site/site-footer.svelte",
+            "src/presentation/components/site/site-footer.ts"
+          ]
+        }
+      }
     }
   }
 }

@@ -1,0 +1,93 @@
+---
+import { CommandBox } from "@/presentation/components/site/command-box";
+import { CommandBox as ReactCommandBox } from "@/presentation/components/site/command-box.tsx";
+import { SourceToHtmlTabs } from "@/presentation/components/site/source-to-html-tabs";
+import { SourceToHtmlTabs as ReactSourceToHtmlTabs } from "@/presentation/components/site/source-to-html-tabs.tsx";
+import SourceToHtml from "@/presentation/components/site/source-to-html.astro";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+
+// The two islands twice, as ToneBadge was: `CommandBox` and `SourceToHtmlTabs` are imported with no extension, as every
+// layout does, and a site with the Svelte flavor answers with the Svelte components. The React twins are the React files, named
+// with their extension, which this site still has. The spec drives each pair the same way and compares what the browser has.
+const LONG = "npx docs-sitekit add stat-row --force --dir site --name a-very-long-name-that-has-to-scroll-inside-the-box";
+const boxes = [
+  { command: "npx docs-sitekit init" },
+  { command: "npm install", label: "Copy the install command" },
+  { command: "npm run build", className: "mt-2" },
+  { command: LONG },
+] as const;
+
+// Three samples, as the pipeline of a page would give them: the source, the preview and the HTML.
+const samples = [
+  {
+    label: "Heading and list",
+    title: "docs/getting-started.md",
+    source: "<pre><code># Getting started\n\n- Install it\n- Run it</code></pre>",
+    preview: "<h2>Getting started</h2><ul><li>Install it</li><li>Run it</li></ul>",
+    html: "<pre><code>&lt;h2 id=\"getting-started\"&gt;Getting started&lt;/h2&gt;</code></pre>",
+  },
+  {
+    label: "Callout and link",
+    title: "docs/callouts.md",
+    source: "<pre><code>&gt; [!NOTE]\n&gt; The kit rewrites the link.</code></pre>",
+    preview: "<p>The kit rewrites the link.</p>",
+    html: "<pre><code>&lt;aside data-callout=\"note\"&gt;&lt;/aside&gt;</code></pre>",
+  },
+  {
+    label: "Code block",
+    title: "docs/code-blocks.md",
+    source: "<pre><code>```sh\nnpm install\n```</code></pre>",
+    preview: "<pre><code>npm install</code></pre>",
+    html: "<pre><code>&lt;pre class=\"astro-code\"&gt;&lt;/pre&gt;</code></pre>",
+  },
+];
+const labels = samples.map((sample) => sample.label);
+
+/** The panels of one sample in the twin wrappers: the source, the preview and the HTML, named as `SourceToHtml` names them. */
+const panels = (scope: string) =>
+  samples.flatMap((sample, index) => [
+    { scope, kind: "source", index, id: undefined, text: sample.title },
+    { scope, kind: "preview", index, id: `${scope}-panel-${index}-preview`, text: sample.label },
+    { scope, kind: "html", index, id: `${scope}-panel-${index}-html`, text: sample.label },
+  ]);
+---
+
+<BaseLayout title="Islands in Svelte" description="CommandBox and SourceToHtmlTabs written in Svelte next to the React ones.">
+  <div class="mx-auto max-w-site px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">The islands in Svelte</h1>
+    <p class="mt-3 max-w-prose text-fg-muted">Each island twice. The first is written in Svelte and the second in React, and the browser does the same.</p>
+
+    <h2 class="mt-10 text-xl font-semibold text-fg-bright">CommandBox</h2>
+    <div class="mt-4 flex flex-col gap-4" data-flavor-list="svelte-box">
+      {boxes.map((box) => <CommandBox command={box.command} label={"label" in box ? box.label : undefined} className={"className" in box ? box.className : undefined} client:load />)}
+    </div>
+    <div class="mt-8 flex flex-col gap-4" data-flavor-list="react-box">
+      {boxes.map((box) => <ReactCommandBox command={box.command} label={"label" in box ? box.label : undefined} className={"className" in box ? box.className : undefined} client:load />)}
+    </div>
+
+    <h2 class="mt-12 text-xl font-semibold text-fg-bright">SourceToHtml, with the tabs in Svelte</h2>
+    <div class="mt-4" data-flavor-list="svelte-source">
+      <SourceToHtml samples={samples} scope="svelte-source" />
+    </div>
+
+    <h2 class="mt-12 text-xl font-semibold text-fg-bright">The bar of the tabs, Svelte</h2>
+    <div class="mt-4 min-w-0" data-source-to-html data-js data-flavor-list="svelte-tabs">
+      <SourceToHtmlTabs client:load labels={labels} scope="svelte-tabs" />
+      <div class="mt-4 grid gap-6 lg:grid-cols-2">
+        <div class="st-stack min-w-0">
+          {panels("svelte-tabs").map((panel) => <div id={panel.id} data-st-panel={panel.kind} data-sample={panel.index} data-active={panel.index === 0 && panel.kind !== "html" ? "" : undefined} role="region" aria-label={`${panel.scope} ${panel.kind} of ${panel.text}`} tabindex="0" class="min-w-0 max-h-[30rem] overflow-auto rounded-lg border border-border bg-surface p-4">{panel.kind} of {panel.text}</div>)}
+        </div>
+      </div>
+    </div>
+
+    <h2 class="mt-12 text-xl font-semibold text-fg-bright">The bar of the tabs, React</h2>
+    <div class="mt-4 min-w-0" data-source-to-html data-js data-flavor-list="react-tabs">
+      <ReactSourceToHtmlTabs client:load labels={labels} scope="react-tabs" />
+      <div class="mt-4 grid gap-6 lg:grid-cols-2">
+        <div class="st-stack min-w-0">
+          {panels("react-tabs").map((panel) => <div id={panel.id} data-st-panel={panel.kind} data-sample={panel.index} data-active={panel.index === 0 && panel.kind !== "html" ? "" : undefined} role="region" aria-label={`${panel.scope} ${panel.kind} of ${panel.text}`} tabindex="0" class="min-w-0 max-h-[30rem] overflow-auto rounded-lg border border-border bg-surface p-4">{panel.kind} of {panel.text}</div>)}
+        </div>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

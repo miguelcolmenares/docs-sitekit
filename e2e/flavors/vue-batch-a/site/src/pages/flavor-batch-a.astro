@@ -1,0 +1,155 @@
+---
+import { CommandTable } from "@/presentation/components/site/command-table";
+import { FlowDiagram } from "@/presentation/components/site/flow-diagram";
+import { Icon } from "@/presentation/components/site/icon";
+import { PageInfo } from "@/presentation/components/site/page-info";
+import { ReferenceTable } from "@/presentation/components/site/reference-table";
+import { SectionHeader } from "@/presentation/components/site/section-header";
+import { StatRow } from "@/presentation/components/site/stat-row";
+import { CommandTable as ReactCommandTable } from "@/presentation/components/site/command-table.tsx";
+import { FlowDiagram as ReactFlowDiagram } from "@/presentation/components/site/flow-diagram.tsx";
+import { Icon as ReactIcon } from "@/presentation/components/site/icon.tsx";
+import { PageInfo as ReactPageInfo } from "@/presentation/components/site/page-info.tsx";
+import { ReferenceTable as ReactReferenceTable } from "@/presentation/components/site/reference-table.tsx";
+import { SectionHeader as ReactSectionHeader } from "@/presentation/components/site/section-header.tsx";
+import { StatRow as ReactStatRow } from "@/presentation/components/site/stat-row.tsx";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+
+// Each of the seven components of the batch twice: the one that `{ Name }` reaches from a path with no extension, which a
+// site with the Vue flavor answers with the Vue component, and the React file, named with its extension, which this site
+// still has because the components that are not in Vue yet render it. The spec compares the two, case by case.
+const stats = [
+  { value: "22+", label: "Node", note: "Astro 7 needs 22.23.4 or newer" },
+  { value: "1,234,567,890,123", label: "A long value" },
+  { value: "0", label: "Runtime requests", note: "Every number comes from props" },
+];
+const steps = [
+  { label: "Define", title: "Idea", detail: "One sentence", command: "/spec" },
+  { label: "Build", title: "Code", command: "/build" },
+  { label: "Ship", title: "Go", detail: "To GitHub Pages" },
+];
+const rows = [
+  { command: "sitekit init", text: "Create a site", note: "Writes only into --dir" },
+  { command: "sitekit check", text: "Check the build" },
+  { command: "sitekit add", text: "Restore a component", note: "Keeps a file you edited" },
+];
+const reference = [
+  { name: "search.enabled", type: "boolean", default: "true", allowed: "true, false", text: "Turn search on." },
+  { name: "site.url", type: "string (URL)", default: "required", text: "The origin of the site." },
+  { name: "search.a.very.long.key.name.that.does.not.wrap", type: "string", text: "A name stays on one line." },
+];
+const updated = { datetime: "2026-10-28", text: "October 28, 2026" };
+const editUrl = "https://github.com/demo/widget/edit/main/docs/guide.md";
+const brands = {
+  "brand:custom/mine": { viewBox: "0 0 24 24", paths: [{ d: "M2 2h20v20H2z" }, { d: "M8 8h8v8H8z", fillRule: "evenodd" as const }] },
+};
+---
+
+<BaseLayout title="Batch A in Vue" description="Seven components written in Vue next to the same seven written in React.">
+  <div class="mx-auto max-w-site space-y-14 px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">Batch A in Vue</h1>
+
+    <section data-case="icon">
+      <div data-flavor="vue" class="flex flex-wrap items-center gap-4">
+        <Icon name="shield-check" size={32} />
+        <Icon name="layers" className="size-8 text-brand" strokeWidth={1} />
+        <Icon name="zap" label="Fast" color="red" />
+        <Icon name="no-such-icon" size={32} className="text-fg-muted" />
+        <Icon name="brand:github" label="GitHub" size={32} className="text-fg-bright" />
+        <Icon name="brand:astro" size={32} />
+        <Icon name="brand:custom/mine" brands={brands} className="size-8" />
+        <Icon name="brand:custom/missing" brands={brands} size={20} />
+      </div>
+      <div data-flavor="react" class="flex flex-wrap items-center gap-4">
+        <ReactIcon name="shield-check" size={32} />
+        <ReactIcon name="layers" className="size-8 text-brand" strokeWidth={1} />
+        <ReactIcon name="zap" label="Fast" color="red" />
+        <ReactIcon name="no-such-icon" size={32} className="text-fg-muted" />
+        <ReactIcon name="brand:github" label="GitHub" size={32} className="text-fg-bright" />
+        <ReactIcon name="brand:astro" size={32} />
+        <ReactIcon name="brand:custom/mine" brands={brands} className="size-8" />
+        <ReactIcon name="brand:custom/missing" brands={brands} size={20} />
+      </div>
+    </section>
+
+    <section data-case="section-header">
+      <div data-flavor="vue">
+        <SectionHeader eyebrow="Docs" title="Guides and reference" lede="Short guides, and a reference for every key." />
+        <SectionHeader as="h1" title="A page heading" className="mt-4" />
+        <SectionHeader eyebrow="Docs" title="With an action">
+          <a href="#" class="inline-flex min-h-11 items-center text-sm text-fg-muted underline">See all</a>
+        </SectionHeader>
+      </div>
+      <div data-flavor="react">
+        <ReactSectionHeader eyebrow="Docs" title="Guides and reference" lede="Short guides, and a reference for every key." />
+        <ReactSectionHeader as="h1" title="A page heading" className="mt-4" />
+        <ReactSectionHeader eyebrow="Docs" title="With an action">
+          <a href="#" class="inline-flex min-h-11 items-center text-sm text-fg-muted underline">See all</a>
+        </ReactSectionHeader>
+      </div>
+    </section>
+
+    <section data-case="stat-row">
+      <div data-flavor="vue" class="space-y-4">
+        <StatRow stats={stats.slice(0, 2)} />
+        <StatRow stats={stats} />
+        <StatRow stats={[...stats, ...stats.slice(0, 1).map((s) => ({ ...s, label: "Fourth" }))]} />
+        <StatRow stats={[...stats, { value: "4", label: "Fourth" }, { value: "5", label: "Fifth" }]} />
+      </div>
+      <div data-flavor="react" class="space-y-4">
+        <ReactStatRow stats={stats.slice(0, 2)} />
+        <ReactStatRow stats={stats} />
+        <ReactStatRow stats={[...stats, ...stats.slice(0, 1).map((s) => ({ ...s, label: "Fourth" }))]} />
+        <ReactStatRow stats={[...stats, { value: "4", label: "Fourth" }, { value: "5", label: "Fifth" }]} />
+      </div>
+    </section>
+
+    <section data-case="page-info">
+      <div data-flavor="vue">
+        <PageInfo editUrl={editUrl} updated={updated} />
+        <PageInfo editUrl={editUrl} />
+        <PageInfo updated={updated} />
+      </div>
+      <div data-flavor="react">
+        <ReactPageInfo editUrl={editUrl} updated={updated} />
+        <ReactPageInfo editUrl={editUrl} />
+        <ReactPageInfo updated={updated} />
+      </div>
+    </section>
+
+    <!-- With neither part the React component returns null, which Astro cannot render, so no layout does it (doc-page.astro
+         has no line to draw there). Only the Vue one is drawn here: it leaves a comment and no element. -->
+    <section data-case="page-info-empty">
+      <div data-flavor="vue">
+        <PageInfo />
+      </div>
+    </section>
+
+    <section data-case="flow-diagram">
+      <div data-flavor="vue">
+        <FlowDiagram steps={steps} />
+      </div>
+      <div data-flavor="react">
+        <ReactFlowDiagram steps={steps} />
+      </div>
+    </section>
+
+    <section data-case="command-table">
+      <div data-flavor="vue">
+        <CommandTable rows={rows} />
+      </div>
+      <div data-flavor="react">
+        <ReactCommandTable rows={rows} />
+      </div>
+    </section>
+
+    <section data-case="reference-table">
+      <div data-flavor="vue">
+        <ReferenceTable label="Keys of the search group" rows={reference} />
+      </div>
+      <div data-flavor="react">
+        <ReactReferenceTable label="Keys of the search group" rows={reference} />
+      </div>
+    </section>
+  </div>
+</BaseLayout>

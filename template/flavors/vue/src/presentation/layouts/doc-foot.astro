@@ -1,0 +1,48 @@
+---
+import type { Document } from "@/domain";
+import { ArrowLeft, ArrowRight } from "@lucide/vue";
+import { PageInfo } from "@/presentation/components/site/page-info";
+import type { PageUpdated } from "@/presentation/components/site/page-info";
+
+/**
+ * The foot of a docs page: where the page can be edited and when it changed, and the links to the previous and the next
+ * page. It is a component because a page shows it in two places: at the end of its article, or at the end of the body when
+ * the page has a `wide` slot (see `doc-page.astro`). Its `after` slot is the place of a section between the page info and
+ * Previous and Next, which a layout of a collection fills through the `after` slot of `doc-page.astro`.
+ */
+interface Props {
+  /** The address where the page can be edited, when the site has one. */
+  editUrl?: string;
+  /** The date of the last change, when it is known. */
+  updated?: PageUpdated;
+  /** The page before this one in its collection. */
+  previous?: Document;
+  /** The page after this one in its collection. */
+  next?: Document;
+}
+const { editUrl, updated, previous, next } = Astro.props;
+---
+
+<PageInfo editUrl={editUrl} updated={updated} />
+<!-- A layout of a collection can put a section here, after the text and before Previous and Next. -->
+<slot name="after" />
+<nav aria-label="Previous and next" class="mt-16 grid grid-cols-1 gap-4 border-t border-border pt-8 sm:grid-cols-2">
+  {
+    previous ? (
+      <a href={previous.route} class="group rounded-lg border border-border p-4 transition-colors hover:border-border-hover">
+        <span class="flex items-center gap-1.5 text-xs text-fg-dim"><ArrowLeft class="size-3.5" aria-hidden="true" /> Previous</span>
+        <span class="mt-1 block font-medium text-fg-bright">{previous.title}</span>
+      </a>
+    ) : (
+      <span />
+    )
+  }
+  {
+    next && (
+      <a href={next.route} class="group rounded-lg border border-border p-4 text-right transition-colors hover:border-border-hover">
+        <span class="flex items-center justify-end gap-1.5 text-xs text-fg-dim">Next <ArrowRight class="size-3.5" aria-hidden="true" /></span>
+        <span class="mt-1 block font-medium text-fg-bright">{next.title}</span>
+      </a>
+    )
+  }
+</nav>

@@ -47,9 +47,24 @@ export interface TemplateFile {
   content: string;
 }
 
+/**
+ * What a flavor does to the template: the files of the template it leaves out, and the files it adds or replaces.
+ * A flavor is a folder of the package with the layout of a site (`template/flavors/vue/`).
+ */
+export interface FlavorSource {
+  /** Globs over paths of the site. A file of the template that matches one is not copied. */
+  omit: string[];
+  /** The files of the flavor, by path in the site. One that has the path of a file of the template replaces it. */
+  files: TemplateFile[];
+}
+
 /** The files the package ships for a new site. */
 export interface TemplateSource {
   files(): TemplateFile[];
+  /** The names of the flavors the package ships. React is the template itself and is not one of them. */
+  flavors(): string[];
+  /** One flavor. It throws when the package has no flavor of that name. */
+  flavor(name: string): FlavorSource;
   /** The deploy workflow, with the version placeholder still in it. */
   workflow(): string;
   /** The component registry. */
@@ -68,6 +83,14 @@ export interface ComponentEntry {
    * component. Only the documentation of the kit reads it: `add` ignores it, and the folder is not in the package.
    */
   example?: string;
+  /**
+   * The same component written for another framework, by flavor name. A site that has a flavor takes the entry's `files`
+   * that the flavor does not omit (they are shared: `icon` keeps its `domain/brands/` files) and the `files` of its
+   * flavor, from `template/flavors/<name>/`, and the paths are the ones in the site. `requires` is the same for every
+   * flavor. An entry with a file the flavor omits (a `.tsx` file) and no entry for the flavor is React only, and
+   * `add` and `list` follow that (`componentFiles`).
+   */
+  flavors?: Record<string, { files: string[] }>;
 }
 
 /** Every component the template offers, by name. */
