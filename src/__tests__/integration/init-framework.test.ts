@@ -7,6 +7,11 @@ import type { SiteLock } from "../../application";
 import { packagedTemplate } from "../../infrastructure";
 import { runCli } from "../../presentation";
 
+/** A git hook sets GIT_DIR and GIT_INDEX_FILE, which would aim `git init` at the real repository. */
+const GIT_FREE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+
 const ROOT = join(__dirname, "..", "..", "..");
 const TEMPLATE_ROOT = join(ROOT, "template");
 const template = packagedTemplate(TEMPLATE_ROOT);
@@ -40,9 +45,10 @@ const lockOf = (siteDir = "site") => JSON.parse(text(`${siteDir}/${LOCK_FILE}`))
 
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "sitekit-framework-"));
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo, env: GIT_FREE_ENV });
   execFileSync("git", ["remote", "add", "origin", "https://github.com/demo/framework.git"], {
     cwd: repo,
+    env: GIT_FREE_ENV,
   });
   write(
     join(repo, "package.json"),
