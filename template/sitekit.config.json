@@ -32,12 +32,16 @@
     }
   },
   "stats": [
-    { "value": "2", "label": "Themes", "note": "Dark and light, with a switch in the header." },
-    { "value": "3", "label": "Phone widths tested", "note": "320, 360 and 390 px, plus desktop." },
     {
-      "value": "4",
-      "label": "Layers",
-      "note": "Domain, application, infrastructure and presentation."
+      "value": "20",
+      "label": "Components",
+      "note": "Ready to use, each with its own page, props table and example."
+    },
+    { "value": "5", "label": "CLI commands", "note": "init, add, list, upgrade and check." },
+    {
+      "value": "100",
+      "label": "Lighthouse on mobile",
+      "note": "Performance, accessibility, best practices and SEO, on the live sites built with it."
     },
     { "value": "MIT", "label": "License", "note": "Written from scratch." }
   ],

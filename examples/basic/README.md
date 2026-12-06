@@ -1,8 +1,12 @@
+---
+order: 1
+---
+
 # Basic site
 
 The smallest useful configuration: a name, a description, a URL and a hero.
 
-```json
+```json title="sitekit.config.json"
 {
   "site": {
     "name": "My package",
