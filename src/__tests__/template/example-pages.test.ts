@@ -21,9 +21,6 @@ function fences(markdown: string) {
 
 const jsonBlocks = (slug: string) => fences(read(slug)).filter((block) => block.lang === "json");
 
-/** The config of the basic example. A block that is a fragment is merged on it, so it is read as a whole file. */
-const basic = JSON.parse(jsonBlocks("basic")[0]!.code) as Record<string, unknown>;
-
 describe("the pages of the Examples collection", () => {
   it("are four to six pages besides the basic one, each in its own folder with a README", () => {
     expect(PAGES).toContain("basic");
@@ -69,9 +66,9 @@ describe("the pages of the Examples collection", () => {
           cause: error,
         });
       }
-      // A block that is a fragment is merged on the basic config. A complete one replaces it, key by key.
+      // Each block must be a configuration that can be copied as it is, so it is parsed alone.
       try {
-        parseSiteConfig({ ...basic, ...parsed });
+        parseSiteConfig(parsed);
       } catch (error) {
         throw new Error(`examples/${slug}, block ${index + 1}: ${(error as Error).message}`, {
           cause: error,

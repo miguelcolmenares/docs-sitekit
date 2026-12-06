@@ -68,6 +68,7 @@ test.describe("the pages of the Examples collection", () => {
         await page.setViewportSize({ width, height });
         await page.goto(`${BASE}examples/${slug}/`);
         await expect(page.locator("h1")).toHaveCount(1);
+        await expect(page.locator("pre").first()).toBeVisible();
         await expect(page.getByText("sitekit.config.json").first()).toBeVisible();
         expect(await overflow(page)).toBeLessThanOrEqual(0);
       }

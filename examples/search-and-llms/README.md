@@ -4,9 +4,11 @@ order: 4
 
 # Search and llms.txt
 
-Search turned on, and a `llms.txt` map of the site with a Markdown copy of each page. The pages of Examples go under the Optional section of the map.
+Search turned on, and a `llms.txt` map of the site with a Markdown copy of each page.
 
 The keys come from [Search and llms.txt](../../docs/options-search-llms.md), and the pages [Search](../../docs/search.md) and [llms.txt](../../docs/llms.md) say how they work for a reader.
+
+The pages of Examples go under the Optional section of the map.
 
 ```json title="sitekit.config.json"
 {

@@ -67,7 +67,7 @@ The margins are chosen, not rounded. The LCP limit is the "good" limit of Core W
 
 ## The live sites built with the kit
 
-The home page of this site says "100 Lighthouse on mobile". This is the measurement behind it. It is a lab test on 2026-11-06, not field data.
+The home page of this site shows 100 under "Lighthouse on mobile". This is the measurement behind it. It is a lab test on 2026-11-06, not field data.
 
 Lighthouse 12.6.1, mobile preset, simulated throttling, three runs of each of the five live sites built with the kit: `docs-sitekit`, `jsdoc-to-tsdoc`, `recaptcha-next`, `css-js-minifier` and `whatsapp-widget`.
 

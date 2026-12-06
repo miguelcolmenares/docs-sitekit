@@ -12,7 +12,7 @@ A row of numbers for a project page: downloads, a version, the Node versions it 
 - It takes two to five items and throws, with the limits in the message, outside them.
 - One column on a phone, then up to one column per item on wider screens, on explicit tracks.
 - The numbers come from props. The kit fetches nothing at run time, so the page decides where a number comes from.
-- The home page shows a row when `sitekit.config.json` has a `stats` key with the same items, as this site does. Without the key, nothing is shown.
+- The home page shows a row when `sitekit.config.json` has a `stats` key with its own items, as this site does. Without the key, nothing is shown.
 
 ## Accessibility
 

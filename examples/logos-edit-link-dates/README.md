@@ -4,7 +4,7 @@ order: 5
 
 # Brand logos, the edit link and the last-updated date
 
-Brand logos in the feature cards and in a footer link, an "Edit this page" link at the foot of each page, and the date of the last change of its file.
+Brand logos, an "Edit this page" link at the foot of each page, and the date of its last change.
 
 The keys come from [Brand logos](../../docs/options-brand-logos.md), [Edit link and dates](../../docs/options-edit-link.md) and [Navigation and collections](../../docs/options-navigation.md#links-in-the-footer).
 

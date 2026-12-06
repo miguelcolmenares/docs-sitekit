@@ -4,7 +4,7 @@ order: 2
 
 # A home page with every section
 
-A home page with all its sections: the hero with two actions and the compatibility row, the numbers under it, the feature cards and the Markdown demo.
+Every section of the home page: the hero, the numbers under it, the feature cards and the Markdown demo.
 
 The keys come from [Identity and the home page](../../docs/options-identity.md): [the hero](../../docs/options-identity.md#the-hero), [the compatibility row](../../docs/options-identity.md#the-compatibility-row), [feature cards](../../docs/options-identity.md#feature-cards), [numbers under the hero](../../docs/options-identity.md#numbers-under-the-hero) and [the Markdown sample](../../docs/options-identity.md#the-markdown-sample).
 

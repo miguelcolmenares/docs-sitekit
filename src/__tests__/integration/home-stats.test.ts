@@ -36,7 +36,7 @@ describe("the stats of the home page of this project", () => {
     const inFolder = readdirSync(join(TEMPLATE, collection!.dir)).filter((file) =>
       file.endsWith(".md"),
     );
-    expect(inFolder.length).toBe(inGroups.length);
+    expect([...inGroups].sort()).toEqual(inFolder.map((file) => file.replace(/\.md$/, "")).sort());
     expect(stat("Components").value).toBe(String(inGroups.length));
   });
 
