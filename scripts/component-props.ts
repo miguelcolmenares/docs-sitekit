@@ -46,7 +46,7 @@ function frontmatterOf(source: string): string {
  * `<script module>` blocks, one after the other. The template and the styles are not TypeScript and are left out.
  */
 function scriptOf(source: string): string {
-  const blocks = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(
+  const blocks = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(
     (match) => match[1]!,
   );
   return `${blocks.join("\n")}\nexport {};\n`;

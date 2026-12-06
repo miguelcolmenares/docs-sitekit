@@ -469,7 +469,8 @@ test.describe("SourceToHtmlTabs written in Svelte", () => {
       // The comments that Svelte leaves around a list are not part of what the bar is.
       states.push({
         bar: bar
-          .replace(/<!--.*?-->/g, "")
+          .replace(/<!--[\s\S]*?-->/g, "")
+          .replace(/<!--/g, "")
           .split(flavor)
           .join("SCOPE"),
         panels: await activePanels(root),

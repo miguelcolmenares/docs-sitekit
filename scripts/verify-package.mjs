@@ -936,13 +936,14 @@ const normalizeSvg = (tag) =>
 // visitor and a crawler read.
 const normalizeHtml = (html) =>
   html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "<script/>")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "<script/>")
     .replace(/<svg\b[^>]*>/g, normalizeSvg)
     // React writes `&gt;` in an attribute (the class `[&>svg]:size-3.5`) where Svelte writes `>`, and `&quot;` in text where
     // Svelte writes `"`: the same characters.
     .replace(/&gt;/g, ">")
     .replace(/>([^<]*)</g, (_match, text) => `>${text.replaceAll("&quot;", '"')}<`)
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!--/g, "")
     .replace(/\.[A-Za-z0-9_-]{8}\.(css|js)\b/g, ".H.$1")
     // The island of React and Vue has a `prefix` and the one of Svelte has none.
     .replace(/ prefix="[^"]*"/g, "")
