@@ -1,0 +1,15 @@
+{
+  "name": "svelte",
+  "description": "The components of the site written in Svelte 5, rendered on the server by Astro. A site made with it has no React.",
+  "omit": ["**/*.tsx", "components.json"],
+  "swapped": [
+    "src/infrastructure/callout-icons.ts",
+    "src/infrastructure/code-blocks.ts",
+    "src/presentation/components/site/hero.astro",
+    "src/presentation/components/site/mobile-menu.astro",
+    "src/presentation/components/site/site-header.astro",
+    "src/presentation/layouts/doc-foot.astro",
+    "src/presentation/layouts/doc-page.astro",
+    "src/presentation/search/search-dialog.astro"
+  ]
+}

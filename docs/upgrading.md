@@ -185,6 +185,17 @@ The grid of `doc-page.astro` changed. It has a new named slot, `wide`, for a pag
 
 A site that did not edit `doc-page.astro` gets the new version and the two new files with `sitekit upgrade`. A site that did keeps its file, gets the new files, and finds the kit's version next to it as `doc-page.astro.sitekit-new` to merge. Bring over the new grid and the `wide` slot, and replace the head and the foot with `DocHeader` and `DocFoot`, or leave your file as it is: it still works, and only a page that gives `wide` needs the new grid. A site has no page with `wide` until you write one.
 
+## The framework of a site
+
+The lock can name the framework a site was made with, in a `flavor` key. A site made by 0.5.0 or an earlier version has no such key, and no key
+always means React, the components the template has always had. `sitekit upgrade` and `sitekit add` take the framework from the lock, so for
+such a site **nothing changes**: the same files are compared, the same ones are replaced, added or kept, and the lock is written
+back with the version and the hashes only, with no `flavor` added. `sitekit list` shows every component, as before.
+
+A site made with `sitekit init --framework vue` has `"flavor": "vue"` in its lock, and one made with `--framework svelte` has `"flavor": "svelte"`. `upgrade` compares the files that `init` wrote for it: the template without its `.tsx` files, with the files of the framework on top, and the `package.json` and `package-lock.json` of that framework's site. A `.tsx` file is never brought back, a file that the flavor added is added, and one that it dropped is left where it is and listed, as for React. The report says `(vue flavor)` or `(svelte flavor)` in its first line. The four cases above apply as they are.
+
+A site keeps the framework it was made with. `upgrade`, `add` and `list` have no option to change it, and `--framework` is only for `init`: they refuse it, because one site cannot be written in two frameworks. To change the framework, run `init --framework` in a new folder and move your content and your changes. This is different from a Vue or Svelte island in a React site, which is your own file next to the kit's React components: see [Use a Vue component](./extend-vue-island.md) and [Use a Svelte component](./extend-svelte-island.md).
+
 ## What it never touches
 
 - **Your content.** `docs/`, `examples/`, `README.md` and `CHANGELOG.md` are not in the lock.

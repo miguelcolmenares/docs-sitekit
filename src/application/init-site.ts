@@ -2,6 +2,7 @@ import { extractDescription, parseSiteConfig } from "../../template/src/domain";
 import type { SiteConfig } from "../../template/src/domain";
 import { deriveConfig } from "../domain";
 import type { RepositoryFacts } from "../domain";
+import { DEFAULT_FRAMEWORK, filesFor, resolveFramework } from "./flavors";
 import { baseName, joinPath } from "./paths";
 import { identityFor, renderTemplateFile } from "./template-file";
 import type { Environment, FileSystem, TemplateSource } from "./ports";
@@ -22,6 +23,8 @@ export interface InitOptions {
   /** Folder for the site, relative to the root. */
   siteDir: string;
   overrides?: { name?: string; description?: string };
+  /** `react` (the template, and the default when it is not given) or the name of a flavor that the package ships. Anything else is an error. */
+  framework?: string;
   force?: boolean;
   dryRun?: boolean;
 }
@@ -29,6 +32,8 @@ export interface InitOptions {
 /** The config that was derived and the files written or kept. */
 export interface InitResult {
   config: SiteConfig;
+  /** The framework the site was made with: `react` or the name of a flavor. */
+  framework: string;
   /** Paths relative to the root. In a dry run these are the files that would be written. */
   written: string[];
   skipped: string[];
@@ -37,6 +42,11 @@ export interface InitResult {
 /** The lock a site keeps, so a later command can tell which files you changed. */
 export interface SiteLock {
   sitekit: string;
+  /**
+   * The flavor the site was made with, for example `vue`. A site made with React has no key, as every site made before
+   * flavors, so a missing key always means React.
+   */
+  flavor?: string;
   files: Record<string, string>;
 }
 
@@ -100,6 +110,8 @@ function collectFacts(deps: InitDeps, root: string): RepositoryFacts {
  */
 export function initSite(deps: InitDeps, options: InitOptions): InitResult {
   const { fs, template, hash } = deps;
+  // Before anything else, so a wrong value writes nothing, not even in a dry run.
+  const framework = resolveFramework(template, options.framework);
   const siteAbs = joinPath(options.root, options.siteDir);
 
   if (
@@ -130,7 +142,11 @@ export function initSite(deps: InitDeps, options: InitOptions): InitResult {
   const identity = identityFor(config.site.name);
   const written: string[] = [];
   const skipped: string[] = [];
-  const lock: SiteLock = { sitekit: template.version(), files: {} };
+  const lock: SiteLock = {
+    sitekit: template.version(),
+    ...(framework === DEFAULT_FRAMEWORK ? {} : { flavor: framework }),
+    files: {},
+  };
   const write = (relative: string, content: string, base: string, track: boolean) => {
     const target = joinPath(base, relative);
     const display = target.slice(options.root.length).replace(/^\//, "");
@@ -143,7 +159,7 @@ export function initSite(deps: InitDeps, options: InitOptions): InitResult {
     if (track) lock.files[relative] = hash(content);
   };
 
-  for (const file of template.files()) {
+  for (const file of filesFor(template, framework)) {
     const content = renderTemplateFile(file, identity);
     write(file.path, content, siteAbs, true);
   }
@@ -158,5 +174,5 @@ export function initSite(deps: InitDeps, options: InitOptions): InitResult {
     .replaceAll("__SITEKIT_BRANCH__", workflowBranch(config.editLink.branch));
   write(WORKFLOW_PATH, workflow, options.root, false);
 
-  return { config, written, skipped };
+  return { config, framework, written, skipped };
 }

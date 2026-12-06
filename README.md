@@ -3,8 +3,8 @@
 Documentation sites that look like a product, published to GitHub Pages. A design system with a light and a dark theme, a content
 pipeline that reads your repository, and a scaffold you run once with `npx`.
 
-- **Design system**: tokens and components built on Astro, Tailwind, shadcn/ui and lucide-react. The components are
-  copied into your site, so you own them.
+- **Design system**: tokens and components built on Astro, Tailwind and shadcn/ui, written in React or, with
+  `--framework vue` or `--framework svelte`, in Vue or Svelte. The components are copied into your site, so you own them.
 - **Your repository is the source**: `docs/`, `examples/` and `CHANGELOG.md` become pages. Relative links keep working
   on GitHub and on the site.
 - **Rebuilds on every release** with a reusable GitHub Action that installs, builds, checks and uploads the site.
@@ -27,15 +27,18 @@ cd site && npm ci && npm run dev
 a GitHub Pages workflow to `.github/workflows/docs.yml`. It refuses a folder that already has files unless you pass `--force`,
 and `--dry-run` shows what it would write.
 
+The components are React by default. `npx docs-sitekit init --framework vue` or `--framework svelte` makes the same site with the components written in Vue or in Svelte, and
+with no React in it. See [Getting started](docs/getting-started.md#choose-the-framework-of-the-components).
+
 ## Commands
 
-| Command                                 | What it does                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------- |
-| `sitekit init [--dir site] [--dry-run]` | Create the site, its config and the deploy workflow.                          |
-| `sitekit check [--dist site/dist]`      | Scan the content and the built site, report broken links, check visibility.   |
-| `sitekit list`                          | List the components.                                                          |
-| `sitekit add <component> [--force]`     | Copy a component and what it needs. A file you edited is kept.                |
-| `sitekit upgrade [--dry-run] [--apply]` | Bring a site up to the installed kit. A file you edited is never overwritten. |
+| Command                                                                  | What it does                                                                  |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `sitekit init [--dir site] [--framework react\|vue\|svelte] [--dry-run]` | Create the site, its config and the deploy workflow.                          |
+| `sitekit check [--dist site/dist]`                                       | Scan the content and the built site, report broken links, check visibility.   |
+| `sitekit list`                                                           | List the components that the framework of your site has.                      |
+| `sitekit add <component> [--force]`                                      | Copy a component and what it needs. A file you edited is kept.                |
+| `sitekit upgrade [--dry-run] [--apply]`                                  | Bring a site up to the installed kit. A file you edited is never overwritten. |
 
 ## Managed updates
 
@@ -187,7 +190,7 @@ See [AGENTS.md](AGENTS.md) for the layout and the rules.
 ## Credits
 
 Built on [Astro](https://astro.build), [Tailwind CSS](https://tailwindcss.com), [shadcn/ui](https://ui.shadcn.com) (MIT),
-[Radix UI](https://www.radix-ui.com), [lucide](https://lucide.dev) (ISC) and the Geist fonts (OFL). The look takes its
+[Radix UI](https://www.radix-ui.com), [Vue](https://vuejs.org) and [Svelte](https://svelte.dev) (MIT, for the Vue and Svelte components), [lucide](https://lucide.dev) (ISC) and the Geist fonts (OFL). The look takes its
 direction from [skills.addy.ie](https://skills.addy.ie) by Addy Osmani: dark, mono labels, thin borders. Nothing of that site's code,
 styles or text is used.
 

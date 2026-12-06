@@ -7,7 +7,7 @@ description: "A lucide icon by its kebab-case name, or a brand logo as brand:<sl
 
 ## About
 
-An icon from `lucide-react` by its name in kebab-case, such as `shield-check`, or a brand logo as `brand:<slug>`, such as `brand:github`. A logo is an inline SVG filled with `currentColor`, so it takes the color of the text and asks nothing from any host. The logos the kit ships, and how to add your own, are in [Brand logos](../brand-logos.md).
+An icon from lucide (`lucide-react`, or `@lucide/vue` or `@lucide/svelte` in a site made with Vue or Svelte) by its name in kebab-case, such as `shield-check`, or a brand logo as `brand:<slug>`, such as `brand:github`. A logo is an inline SVG filled with `currentColor`, so it takes the color of the text and asks nothing from any host. The logos the kit ships, and how to add your own, are in [Brand logos](../brand-logos.md).
 
 ## Accessibility
 

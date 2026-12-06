@@ -1,0 +1,235 @@
+---
+import { Breadcrumbs } from "@/presentation/components/site/breadcrumbs";
+import { Callout } from "@/presentation/components/site/callout";
+import { FeatureGrid } from "@/presentation/components/site/feature-grid";
+import { CardGrid, ItemCard } from "@/presentation/components/site/item-card";
+import { SideCard } from "@/presentation/components/site/side-card";
+import { SiteFooter } from "@/presentation/components/site/site-footer";
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/presentation/components/ui/breadcrumb";
+import { Button } from "@/presentation/components/ui/button";
+import { Breadcrumbs as ReactBreadcrumbs } from "@/presentation/components/site/breadcrumbs.tsx";
+import { Callout as ReactCallout } from "@/presentation/components/site/callout.tsx";
+import { FeatureGrid as ReactFeatureGrid } from "@/presentation/components/site/feature-grid.tsx";
+import {
+  CardGrid as ReactCardGrid,
+  ItemCard as ReactItemCard,
+} from "@/presentation/components/site/item-card.tsx";
+import { SideCard as ReactSideCard } from "@/presentation/components/site/side-card.tsx";
+import { SiteFooter as ReactSiteFooter } from "@/presentation/components/site/site-footer.tsx";
+import {
+  Breadcrumb as ReactBreadcrumb,
+  BreadcrumbEllipsis as ReactBreadcrumbEllipsis,
+  BreadcrumbItem as ReactBreadcrumbItem,
+  BreadcrumbLink as ReactBreadcrumbLink,
+  BreadcrumbList as ReactBreadcrumbList,
+  BreadcrumbPage as ReactBreadcrumbPage,
+  BreadcrumbSeparator as ReactBreadcrumbSeparator,
+} from "@/presentation/components/ui/breadcrumb.tsx";
+import { Button as ReactButton } from "@/presentation/components/ui/button.tsx";
+import BaseLayout from "@/presentation/layouts/base-layout.astro";
+
+// Each component of the batch twice: the one that `{ Name }` reaches from a path with no extension, which a site with the
+// Svelte flavor answers with the Svelte component, and the React file, named with its extension, which this site still has. Each
+// section, `data-case`, holds the Svelte component in `data-flavor="svelte"` and the React file in `data-flavor="react"`, drawn
+// with the same props. The spec compares the two, case by case.
+const brands = {
+  "brand:custom/mine": { viewBox: "0 0 24 24", paths: [{ d: "M2 2h20v20H2z" }] },
+};
+const features = [
+  { icon: "zap", eyebrow: "Fast", title: "Pages that load at once", text: "No script runs for a component." },
+  { icon: "brand:github", eyebrow: "Open", title: "Brand logo as the icon", text: "A logo that ships with the kit." },
+  { icon: "brand:custom/mine", eyebrow: "Yours", title: "A custom logo", text: "The page passes it in." },
+];
+const cards = [
+  { href: "/flavor-svelte/docs/a/", title: "A card with everything", description: "A sentence under the title.", badge: "Guide", tone: "brand" as const, hint: "Read" },
+  { href: "/flavor-svelte/docs/b/", title: "A card with a warm badge", description: "Another sentence.", badge: "Beta", tone: "warn" as const, hint: "Try" },
+  { href: "/flavor-svelte/docs/c/", title: "A card with no badge and no description", description: "" },
+];
+const callouts = [
+  { kind: "note" as const, text: "A note for the reader." },
+  { kind: "tip" as const, text: "A tip that saves time." },
+  { kind: "important" as const, text: "Something the reader needs to know." },
+  { kind: "warning" as const, text: "Something that can go wrong." },
+  { kind: "caution" as const, text: "Something that can cause harm." },
+];
+const trail = [
+  { label: "Home", href: "/flavor-svelte/" },
+  { label: "Docs", href: "/flavor-svelte/docs/" },
+  { label: "A page with a rather long title that has to wrap on a phone" },
+];
+const rows = [
+  { label: "Version", value: "1.2.3" },
+  { label: "License", value: "MIT" },
+  { label: "Maintainer", value: "Miguel" },
+  { label: "Checksum", value: "sha256-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" },
+  { label: "Released", value: "2026-12-04" },
+];
+const links = [
+  { label: "Repository", href: "https://github.com/demo/widget" },
+  { label: "A link with a very long label that has to wrap inside the card on a phone", href: "https://example.com/changelog" },
+];
+const tags = ["plugin", "forms", "a-tag-without-any-break-opportunity-at-all-that-is-long"];
+const columns = [
+  {
+    title: "Project",
+    links: [
+      { label: "Docs", href: "/flavor-svelte/docs/" },
+      { label: "GitHub", href: "https://github.com/demo/widget", external: true, icon: "brand:github" },
+      { label: "Releases", href: "https://github.com/demo/widget/releases", external: true, icon: "tag" },
+    ],
+  },
+  {
+    title: "Community",
+    links: [
+      { label: "Discussions", href: "https://github.com/demo/widget/discussions", external: true },
+      { label: "Mine", href: "/flavor-svelte/mine/", icon: "brand:custom/mine" },
+    ],
+  },
+];
+const version = { label: "v1.2.3", href: "/flavor-svelte/changelog/" };
+const credit = { prefix: "Built with", label: "docs-sitekit", href: "https://miguelcolmenares.com/docs-sitekit/" };
+const variants = ["default", "destructive", "outline", "secondary", "ghost", "link"] as const;
+const sizes = ["default", "xs", "sm", "lg", "icon", "icon-xs", "icon-sm", "icon-lg"] as const;
+---
+
+<BaseLayout title="Batch B in Svelte" description="Six components and two primitives written in Svelte next to the same ones written in React.">
+  <div class="mx-auto max-w-site space-y-14 px-5 py-14">
+    <h1 class="text-3xl font-semibold text-fg-bright">Batch B in Svelte</h1>
+
+    <section data-case="feature-grid">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">FeatureGrid</h2>
+      <div data-flavor="svelte">
+        <FeatureGrid features={features} brands={brands} />
+      </div>
+      <div data-flavor="react">
+        <ReactFeatureGrid features={features} brands={brands} />
+      </div>
+    </section>
+
+    <section data-case="item-card">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">ItemCard and CardGrid</h2>
+      <div data-flavor="svelte" class="space-y-4">
+        <CardGrid>
+          {cards.map((card) => <ItemCard {...card} data-filter-item="" data-filter-tags='["guide"]' />)}
+        </CardGrid>
+        <CardGrid className="md:grid-cols-1 lg:grid-cols-1">
+          <ItemCard href="/flavor-svelte/docs/d/" title="A card with a class" description="The class goes last." className="mt-2" />
+        </CardGrid>
+      </div>
+      <div data-flavor="react" class="space-y-4">
+        <ReactCardGrid>
+          {cards.map((card) => <ReactItemCard {...card} data-filter-item="" data-filter-tags='["guide"]' />)}
+        </ReactCardGrid>
+        <ReactCardGrid className="md:grid-cols-1 lg:grid-cols-1">
+          <ReactItemCard href="/flavor-svelte/docs/d/" title="A card with a class" description="The class goes last." className="mt-2" />
+        </ReactCardGrid>
+      </div>
+    </section>
+
+    <section data-case="callout">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">Callout</h2>
+      <div data-flavor="svelte" class="space-y-3">
+        {callouts.map((callout) => <Callout kind={callout.kind}>{callout.text}</Callout>)}
+        <Callout kind="warning" title="Before you upgrade" className="mt-4">Commit your changes first.</Callout>
+        <Callout>The default kind is a note.</Callout>
+      </div>
+      <div data-flavor="react" class="space-y-3">
+        {callouts.map((callout) => <ReactCallout kind={callout.kind}>{callout.text}</ReactCallout>)}
+        <ReactCallout kind="warning" title="Before you upgrade" className="mt-4">Commit your changes first.</ReactCallout>
+        <ReactCallout>The default kind is a note.</ReactCallout>
+      </div>
+    </section>
+
+    <section data-case="breadcrumbs">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">Breadcrumbs</h2>
+      <div data-flavor="svelte" class="space-y-4">
+        <Breadcrumbs items={trail} />
+        <Breadcrumbs items={[{ label: "Only the current page" }]} />
+      </div>
+      <div data-flavor="react" class="space-y-4">
+        <ReactBreadcrumbs items={trail} />
+        <ReactBreadcrumbs items={[{ label: "Only the current page" }]} />
+      </div>
+    </section>
+
+    <section data-case="breadcrumb">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">The breadcrumb primitive</h2>
+      <div data-flavor="svelte">
+        <Breadcrumb aria-label="Trail of the primitive">
+          <BreadcrumbList className="text-fg-muted">
+            <BreadcrumbItem><BreadcrumbLink href="/flavor-svelte/" className="underline">Home</BreadcrumbLink></BreadcrumbItem>
+            <BreadcrumbSeparator>/</BreadcrumbSeparator>
+            <BreadcrumbItem><BreadcrumbEllipsis /></BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="font-semibold"><BreadcrumbPage className="underline">Now</BreadcrumbPage></BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+      </div>
+      <div data-flavor="react">
+        <ReactBreadcrumb aria-label="Trail of the primitive">
+          <ReactBreadcrumbList className="text-fg-muted">
+            <ReactBreadcrumbItem><ReactBreadcrumbLink href="/flavor-svelte/" className="underline">Home</ReactBreadcrumbLink></ReactBreadcrumbItem>
+            <ReactBreadcrumbSeparator>/</ReactBreadcrumbSeparator>
+            <ReactBreadcrumbItem><ReactBreadcrumbEllipsis /></ReactBreadcrumbItem>
+            <ReactBreadcrumbSeparator />
+            <ReactBreadcrumbItem className="font-semibold"><ReactBreadcrumbPage className="underline">Now</ReactBreadcrumbPage></ReactBreadcrumbItem>
+          </ReactBreadcrumbList>
+        </ReactBreadcrumb>
+      </div>
+    </section>
+
+    <section data-case="button">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">The button primitive</h2>
+      <div data-flavor="svelte" class="flex flex-wrap items-center gap-3">
+        {variants.map((variant) => <Button variant={variant}>{variant}</Button>)}
+        {sizes.map((size) => <Button size={size} aria-label={`Size ${size}`}>{size.startsWith("icon") ? "+" : size}</Button>)}
+        <Button disabled>Disabled</Button>
+        <Button type="submit" variant="outline" className="min-h-11" data-test="extra">With a class</Button>
+      </div>
+      <div data-flavor="react" class="flex flex-wrap items-center gap-3">
+        {variants.map((variant) => <ReactButton variant={variant}>{variant}</ReactButton>)}
+        {sizes.map((size) => <ReactButton size={size} aria-label={`Size ${size}`}>{size.startsWith("icon") ? "+" : size}</ReactButton>)}
+        <ReactButton disabled>Disabled</ReactButton>
+        <ReactButton type="submit" variant="outline" className="min-h-11" data-test="extra">With a class</ReactButton>
+      </div>
+    </section>
+
+    <section data-case="side-card">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">SideCard</h2>
+      <div data-flavor="svelte" class="grid gap-6 md:grid-cols-2">
+        <SideCard rows={rows} links={links} tags={tags} />
+        <SideCard rows={rows.slice(0, 2)} label="Short card" className="mt-2" />
+        <SideCard rows={[]} tags={["only", "tags"]} />
+        <SideCard rows={[]} links={links.slice(0, 1)} tags={["a"]} />
+      </div>
+      <div data-flavor="react" class="grid gap-6 md:grid-cols-2">
+        <ReactSideCard rows={rows} links={links} tags={tags} />
+        <ReactSideCard rows={rows.slice(0, 2)} label="Short card" className="mt-2" />
+        <ReactSideCard rows={[]} tags={["only", "tags"]} />
+        <ReactSideCard rows={[]} links={links.slice(0, 1)} tags={["a"]} />
+      </div>
+    </section>
+
+    <section data-case="site-footer">
+      <h2 class="mb-4 text-xl font-semibold text-fg-bright">SiteFooter</h2>
+      <div data-flavor="svelte" class="space-y-6">
+        <SiteFooter name="widget" description="A widget for pages." command="npm install widget" columns={columns} brands={brands} license="MIT" version={version} credit={credit} />
+        <SiteFooter name="widget" columns={[]} license="MIT" version={{ label: "v1.2.3" }} />
+        <SiteFooter name="widget" columns={columns.slice(0, 1)} />
+      </div>
+      <div data-flavor="react" class="space-y-6">
+        <ReactSiteFooter name="widget" description="A widget for pages." command="npm install widget" columns={columns} brands={brands} license="MIT" version={version} credit={credit} />
+        <ReactSiteFooter name="widget" columns={[]} license="MIT" version={{ label: "v1.2.3" }} />
+        <ReactSiteFooter name="widget" columns={columns.slice(0, 1)} />
+      </div>
+    </section>
+  </div>
+</BaseLayout>

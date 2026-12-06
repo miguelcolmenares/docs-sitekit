@@ -4,6 +4,14 @@ import {
   blockedHeaderFiles,
   headerFilesNeedRefresh,
 } from "./header-files";
+import {
+  componentFiles,
+  filesFor,
+  frameworkNamed,
+  frameworkOfLock,
+  frameworksWith,
+} from "./flavors";
+import type { Framework } from "./flavors";
 import { LOCK_FILE } from "./init-site";
 import { assertManagedPaths } from "./managed-path";
 import type { SiteLock } from "./init-site";
@@ -15,9 +23,23 @@ export interface ComponentSummary {
   description: string;
 }
 
-/** List the components of a registry, sorted by name. */
-export function listComponents(registry: ComponentRegistry): ComponentSummary[] {
+/**
+ * List the components of a registry, sorted by name. With the framework of a site, only the components that `add` can
+ * write in it: they have a version in it, and so has everything they require. A site with a flavor does not list `badge`, which
+ * is React only. Without a framework, all of them, as for a React site.
+ */
+export function listComponents(
+  registry: ComponentRegistry,
+  framework?: Framework,
+): ComponentSummary[] {
   return Object.entries(registry.components)
+    .filter(
+      ([name]) =>
+        !framework ||
+        resolveComponents(registry, name).every(
+          (needed) => componentFiles(registry.components[needed]!, framework) !== undefined,
+        ),
+    )
     .map(([name, entry]) => ({ name, description: entry.description }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -78,19 +100,35 @@ export function addComponent(
   const { fs, template, hash } = deps;
   const registry = template.registry();
   let names = resolveComponents(registry, options.name);
-  const templateFiles = new Map(template.files().map((file) => [file.path, file.content]));
   const lockPath = joinPath(options.siteAbs, LOCK_FILE);
   assertManagedPaths(fs, options.siteAbs, [LOCK_FILE, "package.json"]);
   const lock: SiteLock = fs.exists(lockPath)
     ? (JSON.parse(fs.readText(lockPath)) as SiteLock)
     : { sitekit: template.version(), files: {} };
+  // The files of the site's own framework: for a flavor, the template without what it omits and its files on top.
+  const framework = frameworkNamed(template, frameworkOfLock(template, lock));
+  const templateFiles = new Map(
+    filesFor(template, framework.name).map((file) => [file.path, file.content]),
+  );
 
   const result: AddResult = { written: [], kept: [], missingPackages: [] };
   const imported = new Set<string>();
   if (options.name === "mobile-menu" && headerFilesNeedRefresh(templateFiles, lock.files, hash)) {
     names = resolveComponents(registry, "site-header");
   }
-  const managedPaths = names.flatMap((name) => registry.components[name]!.files);
+  const filesOf = new Map<string, string[]>();
+  for (const name of names) {
+    const entry = registry.components[name]!;
+    const files = componentFiles(entry, framework);
+    if (files === undefined) {
+      const needed = name === options.name ? "" : ` (required by ${options.name})`;
+      throw new Error(
+        `The component "${name}"${needed} has no ${framework.name} version, and this site was made with the ${framework.name} flavor. It exists for: ${frameworksWith(template, entry).join(", ")}. No files were written.`,
+      );
+    }
+    filesOf.set(name, files);
+  }
+  const managedPaths = names.flatMap((name) => filesOf.get(name)!);
   assertManagedPaths(fs, options.siteAbs, managedPaths);
   const handlesHeaders = names.some((name) => name === "site-header" || name === "mobile-menu");
   if (!options.force && handlesHeaders) {
@@ -101,7 +139,7 @@ export function addComponent(
     : new Set<string>();
 
   for (const name of names) {
-    for (const path of registry.components[name]!.files) {
+    for (const path of filesOf.get(name)!) {
       const content = templateFiles.get(path);
       if (content === undefined)
         throw new Error(`The component "${name}" lists ${path}, which is not in the template.`);

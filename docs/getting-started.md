@@ -20,6 +20,17 @@ npx docs-sitekit init
 
 It writes `sitekit.config.json` and a `site/` folder, reading the name, description, license and repository from your `package.json` and git remote. Every key you can set in that file is in the [configuration reference](./configuration.md), and [Options by topic](./options.md) shows them in groups, with examples.
 
+## Choose the framework of the components
+
+The components are written in React by default. To have them in Vue or in Svelte, with no React in the site:
+
+```bash
+npx docs-sitekit init --framework vue
+npx docs-sitekit init --framework svelte
+```
+
+The value is `react`, `vue` or `svelte`. Any other value is an error that lists the choices, and nothing is written. The site has the same components with the same props, classes and HTML, and it builds with `npm ci` like any other. A site keeps the framework it was made with: the lock file names it, `add`, `list` and `upgrade` read it from there, and `--framework` is only for `init`. [Components](./components.md#react-vue-and-svelte) lists what a Vue or Svelte site does not have.
+
 ## Run it
 
 ```bash
