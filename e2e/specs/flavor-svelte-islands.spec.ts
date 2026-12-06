@@ -13,7 +13,7 @@ import { observeVitals, readVitals } from "../support/vitals";
 //
 // The site is a repository called `flavor-svelte`, served under /flavor-svelte/ on the eighth port after the one of the
 // generated site (the recipes of #143 use the sixth and #145 the seventh).
-const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 8}`;
+const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 9}`;
 const BASE = "/flavor-svelte/";
 const PAGE = `${BASE}flavor-islands/`;
 const WIDTHS = [320, 360, 390, 1280];

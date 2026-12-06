@@ -12,7 +12,7 @@ import { observeVitals, readVitals } from "../support/vitals";
 // in docs/136-vue-islands-plan.md of the pull request, and each item has a test here.
 //
 // The site is a repository called `flavor-vue`, served under /flavor-vue/ on the fifth port after the one of the generated site.
-const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 5}`;
+const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 8}`;
 const BASE = "/flavor-vue/";
 const PAGE = `${BASE}flavor-islands/`;
 const WIDTHS = [320, 360, 390, 1280];

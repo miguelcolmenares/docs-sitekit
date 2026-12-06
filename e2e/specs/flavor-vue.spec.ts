@@ -9,7 +9,7 @@ import { measureContrast } from "../support/contrast";
 // React file, named with its extension. What the browser gets must be the same for both.
 //
 // The site is a repository called `flavor-vue`, served under /flavor-vue/ on the fifth port after the one of the generated site.
-const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 5}`;
+const SITE = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 4401) + 8}`;
 const BASE = "/flavor-vue/";
 const PAGE = `${BASE}flavor-tone-badge/`;
 const WIDTHS = [320, 360, 390, 1280];
