@@ -934,16 +934,26 @@ const normalizeSvg = (tag) =>
 // The HTML of a page without what changes from one build to the next: the hash of a file, the id of an island, the
 // scripts, the comments, the order and case of attributes and the whitespace between tags. What is left is what a
 // visitor and a crawler read.
+/** The text without its comments, found with `indexOf`: a pattern that removes `<!--...-->` can leave a new `<!--` behind. */
+const withoutComments = (html) => {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf("<!--", from);
+    if (open === -1) return out + html.slice(from);
+    out += html.slice(from, open);
+    const close = html.indexOf("-->", open + 4);
+    if (close === -1) return out;
+    from = close + 3;
+  }
+};
 const normalizeHtml = (html) =>
-  html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "<script/>")
+  withoutComments(html.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "<script/>"))
     .replace(/<svg\b[^>]*>/g, normalizeSvg)
     // React writes `&gt;` in an attribute (the class `[&>svg]:size-3.5`) where Svelte writes `>`, and `&quot;` in text where
     // Svelte writes `"`: the same characters.
     .replace(/&gt;/g, ">")
     .replace(/>([^<]*)</g, (_match, text) => `>${text.replaceAll("&quot;", '"')}<`)
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<!--/g, "")
     .replace(/\.[A-Za-z0-9_-]{8}\.(css|js)\b/g, ".H.$1")
     // The island of React and Vue has a `prefix` and the one of Svelte has none.
     .replace(/ prefix="[^"]*"/g, "")

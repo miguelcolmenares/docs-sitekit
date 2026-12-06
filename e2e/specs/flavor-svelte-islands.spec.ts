@@ -4,6 +4,20 @@ import type { Browser, Locator, Page, Response } from "@playwright/test";
 import { measureContrast } from "../support/contrast";
 import { observeVitals, readVitals } from "../support/vitals";
 
+/** The HTML without its comments, found with `indexOf`: a pattern that removes `<!--...-->` can leave a new `<!--` behind. */
+const withoutComments = (html: string): string => {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf("<!--", from);
+    if (open === -1) return out + html.slice(from);
+    out += html.slice(from, open);
+    const close = html.indexOf("-->", open + 4);
+    if (close === -1) return out;
+    from = close + 3;
+  }
+};
+
 // The two interactive islands of the Svelte flavor, CommandBox and SourceToHtmlTabs (task #147 of the plan #142).
 // verify-package.mjs, section 5i, applies the flavor to a site made by `init`, adds the fixture page `flavor-islands` and
 // builds it. The page has each island twice: the Svelte component, which `{ CommandBox }` and `{ SourceToHtmlTabs }` reach
@@ -468,11 +482,7 @@ test.describe("SourceToHtmlTabs written in Svelte", () => {
       const bar = await root.locator("[data-st-bar]").evaluate((node) => node.outerHTML);
       // The comments that Svelte leaves around a list are not part of what the bar is.
       states.push({
-        bar: bar
-          .replace(/<!--[\s\S]*?-->/g, "")
-          .replace(/<!--/g, "")
-          .split(flavor)
-          .join("SCOPE"),
+        bar: withoutComments(bar).split(flavor).join("SCOPE"),
         panels: await activePanels(root),
       });
     }

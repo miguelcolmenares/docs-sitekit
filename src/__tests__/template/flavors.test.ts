@@ -99,7 +99,9 @@ function packageOf(specifier: string): string | undefined {
 /** The text a file holds that a bundler reads: the script blocks of a `.vue` or `.svelte` file, or the whole of a `.ts` file. */
 const codeOf = (file: string, source: string) =>
   /\.(vue|svelte)$/.test(file)
-    ? [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map((m) => m[1]).join("\n")
+    ? [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)]
+        .map((m) => m[1])
+        .join("\n")
     : source;
 
 /** The specifiers of the imports that survive the build: `import type` and `export type` are erased. */
