@@ -77,21 +77,21 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@swc/core": "^1.16.30",
     "@swc/jest": "^0.2.39",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.5",
-    "eslint": "^10.13.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
     "prettier": "^3.10.2",
     "semver": "^7.8.6",
-    "simple-icons": "16.39.0",
-    "tsdown": "^0.23.8",
+    "simple-icons": "16.41.0",
+    "tsdown": "^0.23.10",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.75.0"
   },
   "overrides": {
     "glob": "^14.0.6",
